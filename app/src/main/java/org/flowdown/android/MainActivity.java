@@ -309,17 +309,22 @@ public final class MainActivity extends Ui {
             bar.setIndicatorColor(col(tint));
             bar.setProgress(i.hls && i.segments>0?i.segment*1000/i.segments:
                 i.total>0?(int)Math.min(1000,i.done*1000/i.total):0);
-            act.setImageResource(i.state==DONE?R.drawable.ic_open:i.state==READY?R.drawable.ic_download:
+            act.setImageResource(i.state==DONE?(video(i)?R.drawable.ic_play:R.drawable.ic_open):i.state==READY?R.drawable.ic_download:
                 error?R.drawable.ic_retry:i.state==PAUSED?R.drawable.ic_play:R.drawable.ic_pause);
-            act.setContentDescription(i.state==DONE?"開啟":i.state==READY?"取回手機":error?"重試":i.state==PAUSED?"繼續":"暫停");
+            act.setContentDescription(i.state==DONE?(video(i)?"播放 "+i.name:"開啟"):i.state==READY?"取回手機":error?"重試":i.state==PAUSED?"繼續":"暫停");
             act.setEnabled(!i.stopping && i.state!=SAVING);
             act.setAlpha(act.isEnabled()?1f:.45f);
         }
     }
+    private boolean video(Item i){return i.mode==0&&(i.hls||i.video||VideoFile.named(i.name));}
     void operate(Item i){
         if(i.state==DONE){
             try{
                 Uri uri=Uri.parse(i.uri);
+                if(video(i)){
+                    startActivity(new Intent(this,PlaybackActivity.class).setData(uri).putExtra("name",i.name));
+                    return;
+                }
                 startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,getContentResolver().getType(uri))
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
             }catch(Exception e){app.toast("請到「下載／FlowDown」查看檔案");}
@@ -347,6 +352,7 @@ public final class MainActivity extends Ui {
         info=text("",16,R.color.ink,false);info.setLineSpacing(d(6),1);f.addView(info);gap(f,14);
         pieces=new Pieces();f.addView(pieces,-1,d(22));gap(f,12);
         updateInfo(i);
+        if(i.state==DONE&&video(i))f.addView(button("播放影片",R.drawable.ic_play,()->{detail.dismiss();operate(i);}));
         if(i.http() && !i.cloud && !i.streaming() && (i.state==PAUSED || i.state==RESTART || i.state==ERROR) && !i.staged){
             f.addView(button("更新下載連結",R.drawable.ic_paste,()->{detail.dismiss();new Forms(this).replace(i);}));
         }

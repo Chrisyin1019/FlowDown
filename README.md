@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Chrisyin1019/FlowDown/releases/download/v1.3.0/FlowDown-1.3.0.apk"><strong>下載 APK　1.3.0</strong></a>
-  · <a href="https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.3.0">發布說明與校驗碼</a>
+  <a href="https://github.com/Chrisyin1019/FlowDown/releases/download/v1.4.0/FlowDown-1.4.0.apk"><strong>下載 APK　1.4.0</strong></a>
+  · <a href="https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.4.0">發布說明與校驗碼</a>
   · <a href="DEPLOY.md">自架離線代抓</a>
   · <a href="LICENSE">GPL-3.0-only</a>
 </p>
@@ -22,33 +22,33 @@
   <img src="docs/screenshots/media.png" width="30%" alt="播放中的影片優先顯示，可同時勾選影片與圖片">
 </p>
 
-<p align="center"><sub>1.3.0 實際介面，使用本機測試內容　·　<a href="docs/screenshots/dark.png">查看窄螢幕深色模式</a></sub></p>
+<p align="center"><sub>實際介面，媒體清單為 1.4.0，使用本機測試內容　·　<a href="docs/screenshots/dark.png">查看窄螢幕深色模式</a></sub></p>
 
 ## 安裝與第一筆下載
 
 支援 **Android 10 以上**，同一個 APK 包含 `arm64-v8a` 和 `x86_64`。介面採用繁體中文與 Material Design 3，支援深色模式及自適應圖示。只使用手機下載時，無需註冊或設定伺服器。
 
-1. 從 [GitHub Releases](https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.3.0) 下載 `FlowDown-1.3.0.apk`，在 Android 開啟安裝。已有相同簽章的舊版可直接覆蓋更新。
+1. 從 [GitHub Releases](https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.4.0) 下載 `FlowDown-1.4.0.apk`，在 Android 開啟安裝。已有相同簽章的舊版可直接覆蓋更新。
 2. 點 **下載 → ＋ 新增**，貼上連結。檔名可留空，按 **開始下載**。也可以從其他 App 選 **分享 → FlowDown**。
 3. 點任務右側的按鈕暫停或繼續。點檔名查看進度與續傳狀態，完成後到 **已完成** 開啟檔案。
 
 成品存入 `Download/FlowDown`。移除完成紀錄會保留檔案。下載期間會使用 App 私有暫存，匯出大型檔案時請預留一份成品的額外空間。
 
 <details>
-<summary>核對 1.3.0 安裝檔</summary>
+<summary>核對 1.4.0 安裝檔</summary>
 
 將發行頁的 APK 和 `SHA256SUMS` 放在同一個目錄，執行以下指令。
 
 ```sh
 sha256sum -c SHA256SUMS
-apksigner verify --print-certs FlowDown-1.3.0.apk
+apksigner verify --print-certs FlowDown-1.4.0.apk
 ```
 
 | 核對項目 | 預期值 |
 | --- | --- |
 | 套件名稱 | `org.flowdown.android` |
-| APK 大小 | 9,522,154 bytes |
-| APK SHA-256 | `425be489ccdfc726a966c1ebac7f9ca57cf61219e083b88817d20605edbb311d` |
+| APK 大小 | 9,559,103 bytes |
+| APK SHA-256 | `0906b24daab373ee9e5eb0234592d11385b634b9d8ec85549cd033c1eb77c4e2` |
 | 簽章憑證 SHA-256 | `6dec3ec92ee4433463e07382f21b9d2a748b13f5affd7205b2cf88d9dec19afb` |
 
 </details>
@@ -63,15 +63,21 @@ apksigner verify --print-certs FlowDown-1.3.0.apk
 | 磁力連結、種子或 Metalink | **新增** | 貼上 Magnet，或點 **開啟種子或 Metalink** 選取本機檔案。 |
 | 手機即將離線 | **離線** | 先把任務交給自己的 aria2 伺服器，之後回到手機取檔。 |
 
-### 一次選取多部影片和圖片
+### 播放後才出現的影片
 
-在內建瀏覽器確認網站和 HTTPS 連線後登入。播放影片，或捲動頁面讓圖片載入。下方的影片與圖片數量會更新，辨識到的播放中影片會排在第一筆。
+1. 在 **瀏覽器** 開啟網頁。需要登入時，請先確認網址和 HTTPS 連線。
+2. **按下網頁播放器的播放鍵，等影片真的開始跑。** 有些網站此時才向伺服器要求影片。圖片則可能要捲到畫面上才會載入。
+3. 點底部的 **影片／圖片數量**。清單開著時仍會更新。按右上角的重新整理可立即掃描，播放進度會保留。
+4. 優先選 **播放中** 的影片，或 **已載入** 的 HLS 清單。勾選後按 **下載**。到 **已完成** 點播放，右上角也能改用其他播放器。
 
-點數量開啟清單，在 **影片** 和 **圖片** 之間切換，勾選會保留。每類最多列出 120 筆，支援全選及分頁。按 **下載** 才會加入佇列。若開啟清單後網頁才載入更多內容，關閉清單再開即可更新。
+**播放中** 代表已對應到正在播放的來源，能讀到尺寸時會顯示解析度。**已載入** 代表播放器讀到了媒體或清單，仍可能有裝置或授權限制。**待確認** 是尚未驗證的候選網址。
+
+切換影片和圖片分頁時會保留勾選，每類最多列出 120 筆。偵測到簽名網址更換時會移除舊勾選，請確認新來源後再選。需要從頭偵測時，選 **瀏覽器選單 → 清除舊資源並重新偵測**，再播放一次。
 
 - **直接解析** 使用 jsoup 讀取靜態網頁，不執行 JavaScript，也不使用瀏覽器的登入 Cookie。
-- **瀏覽器偵測** 會觀察媒體元素、播放器來源和資源請求。瀏覽器下載使用單線，逐次檢查轉址與登入來源。
-- **HLS 點播** 支援未加密、音畫合流的 `.m3u8`。解析主清單可選畫質，直接下載主清單會選標示頻寬最高的一組。成品為 `.ts` 或分段式 `.mp4`，中斷後從最後完成的分段繼續。
+- **瀏覽器偵測** 觀察播放器事件與資源請求。在支援的 WebView 上，網頁程式啟動時就能觀察 Fetch 和 XHR 的 GET 回應網址與媒體類型。部分 `blob:` 可追溯到原始影片。瀏覽器下載使用單線，逐次檢查轉址與登入來源。
+- **HLS 點播** 支援未加密、音畫合流的 `.m3u8`。解析主清單可選畫質，直接下載主清單會選標示頻寬最高的一組。成品為 MPEG-TS 或分段式 MP4，中斷後從最後完成的分段繼續。
+- **檔案檢查** 會過濾常見的分段和錯誤回應。匯出媒體清單中的影片前，會檢查檔頭和影像軌。少數舊容器只能檢查檔頭。若播放失敗，請重新播放網頁上的影片並選取完整來源，或改用支援該編碼的播放器。
 
 > [!NOTE]
 > 部分網站會拒絕內嵌瀏覽器登入，或要求跨站 Cookie 和額外授權。只有記憶體中的 `blob:` 而沒有可取得的來源時，無法直接儲存。直播、DRM、加密或音畫分離的串流，以及位元組區間式或不連續的 HLS 分段目前不支援。請只下載有權儲存的內容。

@@ -1,4 +1,9 @@
 <resources>
+    <string name="media_changed">來源已更換，請重新勾選</string>
+    <string name="media_updated">資源已更新</string>
+    <string name="media_current">已重新整理，沒有新資源</string>
+    <string name="media_live">即時偵測中</string>
+    <string name="media_scanning">正在重新整理…</string>
     <string name="browser_proxy">下載時使用 Proxy</string>
     <string name="media_selected">已選 %1$d 項</string>
     <string name="slider_count">%1$s　%2$d</string>

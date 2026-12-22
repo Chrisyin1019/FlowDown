@@ -8,7 +8,7 @@ final class Item implements Cloneable {
     enum State { QUEUED, PROBING, ACTIVE, WAITING, PAUSED, RESTART, ERROR, SAVING, DONE, REMOTE, READY }
     String id=key(), url="", name="", tag="", pin="", uri="", reason="", rpc="", base="", remoteId=key();
     State state=State.QUEUED;
-    boolean proxy, cloud, submitted, ranged, staged, autoName, hls;
+    boolean proxy, cloud, submitted, ranged, staged, autoName, hls, video;
     String pageOrigin="";
     boolean streaming(){return hls || !pageOrigin.isEmpty();}
     int segment, segments;
@@ -37,7 +37,7 @@ final class Item implements Cloneable {
             .put("uri",uri).put("reason",reason).put("rpc",rpc).put("base",base).put("remoteId",remoteId)
             .put("state",state.name()).put("proxy",proxy).put("cloud",cloud).put("submitted",submitted)
             .put("ranged",ranged).put("staged",staged).put("autoName",autoName).put("limit",limit).put("mode",mode)
-            .put("hls",hls).put("segment",segment).put("segments",segments).put("pageOrigin",pageOrigin)
+            .put("hls",hls).put("video",video).put("segment",segment).put("segments",segments).put("pageOrigin",pageOrigin)
             .put("done",done).put("total",total).put("map",map);
     }
     Item(){}
@@ -50,6 +50,7 @@ final class Item implements Cloneable {
         // Older queues don't distinguish typed names from suggestions. Preserve them.
         autoName=o.optBoolean("autoName",false);
         hls=o.optBoolean("hls");segment=o.optInt("segment");segments=o.optInt("segments");
+        video=o.optBoolean("video",hls);
         if(!cloud && http())pageOrigin=o.optString("pageOrigin");
         limit=o.getInt("limit"); mode=o.getInt("mode"); done=o.getLong("done"); total=o.getLong("total"); map=o.optInt("map");
         if(runnable() || state==State.SAVING) set(State.QUEUED,"等待恢復");

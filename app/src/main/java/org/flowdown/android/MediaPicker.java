@@ -29,9 +29,37 @@ final class MediaPicker {
     private int position;
     private volatile int generation;
     private TextView status;
+    private TabLayout tabs;
+    private TextView feedback,cap;
+    private Runnable rescan,closed;
+    private boolean userSwitched,interacted;
     private static final int PAGE=12;
     MediaPicker(MainActivity a,AlertDialog parent,String proxy,int connections){
         this.a=a;this.parent=parent;this.proxy=proxy;this.connections=connections;
+    }
+    void listen(Runnable rescan,Runnable closed){this.rescan=rescan;this.closed=closed;}
+    void close(){if(dialog!=null)dialog.dismiss();}
+    void update(MediaPage next,boolean manual){
+        if(dialog==null||!dialog.isShowing()||!page.origin.equals(next.origin))return;
+        boolean videos=!page.videos.equals(next.videos)||!page.playing.equals(next.playing)
+            ||!page.loaded.equals(next.loaded)||!page.dimensions.equals(next.dimensions);
+        boolean images=!page.images.equals(next.images);
+        if(!manual&&!videos&&!images&&page.limited==next.limited)return;
+        boolean firstVideo=page.videos.isEmpty()&&!next.videos.isEmpty();
+        boolean lost=selected.removeIf(e->!next.videos.contains(e)&&!next.images.contains(e));
+        page=next;
+        tabs.getTabAt(0).setText("影片 "+page.videos.size());
+        tabs.getTabAt(1).setText("圖片 "+page.images.size());
+        cap.setVisibility(page.limited?View.VISIBLE:View.GONE);
+        if(lost)feedback.setText(R.string.media_changed);
+        else if(manual)feedback.setText(videos||images?R.string.media_updated:R.string.media_current);
+        else if(videos||images)feedback.setText(R.string.media_live);
+        if(firstVideo && photos && !userSwitched && !interacted){
+            tabs.getTabAt(0).select();
+        }else if(photos?images:videos){
+            position=Math.min(position,Math.max(0,(group().size()-1)/PAGE*PAGE));
+            render(true);
+        }else refresh();
     }
     void start(String url){
         LinearLayout form=a.box(false);
@@ -75,19 +103,31 @@ final class MediaPicker {
     }
     void show(MediaPage data){
         page=data;
-        photos=page.videos.isEmpty();
-        if(page.images.size()+page.videos.size()==1)selected.add(photos?page.images.get(0):page.videos.get(0));
+        photos=page.videos.isEmpty()&&!page.images.isEmpty();
+        if(page.images.size()+page.videos.size()==1 && (rescan==null||!photos&&page.loaded.contains(page.videos.get(0).url)))
+            selected.add(photos?page.images.get(0):page.videos.get(0));
         LinearLayout form=a.box(false);
         String site=parent==null?WebSession.origin(page.origin):"";
         MaterialCheckBox route=new MaterialCheckBox(a);
         if(!site.isEmpty()){
             TextView host=a.text(site.substring(0,site.length()-1),14,R.color.muted,false);
-            host.setSingleLine();host.setEllipsize(TextUtils.TruncateAt.END);form.addView(host);
+            host.setSingleLine();host.setEllipsize(TextUtils.TruncateAt.END);
+            if(rescan!=null){
+                LinearLayout source=a.box(true),details=a.box(false);details.addView(host);
+                feedback=a.text("即時偵測中",13,R.color.green,false);
+                feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                a.gap(details,2);details.addView(feedback);
+                source.addView(details,a.flex());
+                source.addView(a.action(R.drawable.ic_retry,"重新整理資源",()->{
+                    feedback.setText(R.string.media_scanning);rescan.run();
+                }));
+                form.addView(source);
+            }else form.addView(host);
             if(!a.app.settings.optString("proxy").isEmpty()){
                 route.setText(R.string.browser_proxy);form.addView(route);
             }
         }
-        TabLayout tabs=new TabLayout(a);
+        tabs=new TabLayout(a);
         tabs.setTabMode(TabLayout.MODE_FIXED);
         tabs.setBackgroundColor(Color.TRANSPARENT);
         tabs.addTab(tabs.newTab().setText("影片 "+page.videos.size()),!photos);
@@ -96,6 +136,7 @@ final class MediaPicker {
         LinearLayout controls=a.box(true);
         status=a.text("",14,R.color.muted,false);controls.addView(status,a.flex());
         selectAll=textButton("全選",()->{
+            interacted=true;
             List<MediaPage.Entry> group=group();
             if(selected.containsAll(group))selected.removeAll(group);else selected.addAll(group);
             for(var entry:visible.entrySet())entry.getValue().setChecked(selected.contains(entry.getKey()));
@@ -103,7 +144,8 @@ final class MediaPicker {
         });
         controls.addView(selectAll);form.addView(controls);
         list=a.box(false);form.addView(list,-1,-2);
-        if(data.limited)form.addView(a.text("每類最多顯示 "+MediaPage.MAX+" 筆。",13,R.color.muted,false));
+        cap=a.text("每類最多顯示 "+MediaPage.MAX+" 筆。",13,R.color.muted,false);
+        form.addView(cap);cap.setVisibility(page.limited?View.VISIBLE:View.GONE);
         dialog=a.dialog("選擇下載項目",form,"下載",()->{
             if(selected.isEmpty())return;
             List<Item> batch=new ArrayList<>();
@@ -113,9 +155,9 @@ final class MediaPicker {
             }
             submitted=true;dialog.dismiss();if(parent!=null)parent.dismiss();a.submitBatch(batch);
         });
-        dialog.setOnDismissListener(v->{generation++;previews.shutdownNow();restore();});
+        dialog.setOnDismissListener(v->{generation++;previews.shutdownNow();if(closed!=null)closed.run();restore();});
         tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener(){
-            public void onTabSelected(TabLayout.Tab tab){photos=tab.getPosition()==1;position=0;render();}
+            public void onTabSelected(TabLayout.Tab tab){userSwitched=true;photos=tab.getPosition()==1;position=0;render();}
             public void onTabUnselected(TabLayout.Tab tab){}
             public void onTabReselected(TabLayout.Tab tab){}
         });
@@ -129,11 +171,16 @@ final class MediaPicker {
         status.setText(a.getString(R.string.media_selected,selected.size()));
         dialog.getButton(-1).setEnabled(!selected.isEmpty());
     }
-    private void render(){
+    private void render(){render(false);}
+    private void render(boolean keepScroll){
+        ScrollView scroll=(ScrollView)list.getParent().getParent();
+        int y=keepScroll?scroll.getScrollY():0;
         generation++;list.removeAllViews();visible.clear();
         List<MediaPage.Entry> group=group();
         if(group.isEmpty()){
-            a.gap(list,16);list.addView(a.text(photos?"這個網頁沒有圖片":"這個網頁沒有影片",16,R.color.ink,false));
+            String hint=photos?"這個網頁沒有圖片":"這個網頁沒有影片";
+            if(rescan!=null)hint=photos?"捲動網頁載入圖片後，清單會自動更新。":"還沒偵測到影片。請回網頁按播放，等畫面出現再查看。";
+            a.gap(list,16);list.addView(a.text(hint,16,R.color.ink,false));
             a.gap(list,24);
         }
         int end=Math.min(group.size(),position+PAGE);
@@ -147,8 +194,10 @@ final class MediaPicker {
                 TextView name=a.text(e.title,16,R.color.ink,true);
                 name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);text.addView(name);a.gap(text,3);
                 boolean playing=e.url.equals(page.playing);
-                TextView meta=a.text((playing?"播放中 · ":"")+(e.kind==MediaPage.Kind.HLS?"HLS · ":"")+e.host(),13,playing?R.color.green:R.color.muted,playing);
-                meta.setSingleLine();meta.setEllipsize(TextUtils.TruncateAt.END);text.addView(meta);
+                String state=playing?"播放中 · "+(page.dimensions.isEmpty()?"":page.dimensions+" · "):
+                    rescan==null?"":page.loaded.contains(e.url)?"已載入 · ":"待確認 · ";
+                TextView meta=a.text(state+(e.kind==MediaPage.Kind.HLS?"HLS · ":"")+e.host(),13,playing?R.color.green:R.color.muted,playing);
+                meta.setMaxLines(2);meta.setEllipsize(TextUtils.TruncateAt.END);text.addView(meta);
                 row.addView(text,a.flex());
                 row.addView(check(e,row),a.d(48),a.d(48));list.addView(row,-1,-2);
             }else{
@@ -177,14 +226,14 @@ final class MediaPicker {
             TextView count=a.text((position/PAGE+1)+" / "+((group.size()+PAGE-1)/PAGE),13,R.color.muted,false);
             count.setGravity(Gravity.CENTER);nav.addView(count,a.flex());nav.addView(next);list.addView(nav);
         }
-        ScrollView scroll=(ScrollView)list.getParent().getParent();
-        scroll.post(()->scroll.scrollTo(0,0));
+        scroll.post(()->scroll.scrollTo(0,y));
         refresh();
     }
     private MaterialCheckBox check(MediaPage.Entry e,View row){
         MaterialCheckBox box=new MaterialCheckBox(a);
         box.setChecked(selected.contains(e));box.setContentDescription("選取 "+e.title);
         box.setOnCheckedChangeListener((v,on)->{
+            interacted=true;
             if(on)selected.add(e);else selected.remove(e);
             refresh();
         });

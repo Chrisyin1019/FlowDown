@@ -86,11 +86,15 @@ final class Playlist {
         return download(dir,url,proxy,watch,null);
     }
     static boolean download(File dir,String url,String proxy,Watch watch,WebSession session)throws IOException{
+        return download(dir,url,proxy,watch,session,null);
+    }
+    static boolean download(File dir,String url,String proxy,Watch watch,WebSession session,Playlist initial)throws IOException{
         String link=url;
         for(int level=0;level<4;level++){
             if(watch.cancelled())throw new InterruptedIOException();
             Playlist p;
-            try(MediaHttp c=MediaHttp.open(url,link,proxy,session,0,"")){
+            if(level==0&&initial!=null)p=initial;
+            else try(MediaHttp c=MediaHttp.open(url,link,proxy,session,0,"")){
                 p=parse(c.url,c.read(MediaHttp.PAGE_LIMIT));
             }
             if(p.variants.isEmpty()){

@@ -20,7 +20,7 @@ final class MediaPage {
         String host(){return URI.create(url).getHost();}
         Item job(boolean proxy,int limit){
             Item i=new Item();i.proxy=proxy;i.limit=limit;i.url=url;
-            i.hls=kind==Kind.HLS;i.autoName=!i.hls;
+            i.hls=kind==Kind.HLS;i.video=kind!=Kind.IMAGE;i.autoName=!i.hls;
             i.name=i.hls?Links.clean(title.replaceFirst("(?i)\\.m3u8$","")+".ts"):Links.name(url);
             return i;
         }
@@ -30,6 +30,8 @@ final class MediaPage {
     private final Set<String> seen=new HashSet<>();
     final String origin;
     String playing="";
+    final Set<String> loaded=new HashSet<>();
+    String dimensions="";
     String base;
     boolean limited;
     MediaPage(String url){origin=base=url;}
@@ -52,12 +54,18 @@ final class MediaPage {
         String url=MediaHttp.resolve(base,ref);
         if(url.isEmpty() || seen.contains(url))return;
         Kind k=kind(url,"");
-        if(k==null)k=hint;
+        if(k==null || hint==Kind.HLS)k=hint;
         if(k==null)return;
         List<Entry> out=k==Kind.IMAGE?images:videos;
         if(out.size()>=MAX){limited=true;return;}
         seen.add(url);
         out.add(new Entry(k,url,label));
+    }
+    boolean has(String url){return seen.contains(url);}
+    void forget(String url){
+        seen.remove(url);loaded.remove(url);
+        videos.removeIf(e->e.url.equals(url));
+        images.removeIf(e->e.url.equals(url));
     }
     private void srcset(String text){
         int pos=0;

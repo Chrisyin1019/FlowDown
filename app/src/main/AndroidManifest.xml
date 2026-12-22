@@ -61,6 +61,7 @@
                 <data android:mimeType="image/*"/>
             </intent-filter>
         </activity-alias>
+        <activity android:name=".PlaybackActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
         <service android:name=".TransferService" android:exported="false" android:foregroundServiceType="dataSync"/>
     </application>
 </manifest>

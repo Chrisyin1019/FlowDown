@@ -62,7 +62,7 @@ final class MediaHttp implements Closeable {
                 c.setInstanceFollowRedirects(false);c.setConnectTimeout(9000);c.setReadTimeout(12000);
                 c.setUseCaches(false);
                 c.setRequestProperty("User-Agent",session!=null?session.agent:
-                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Mobile Safari/537.36 FlowDown/1.3");
+                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Mobile Safari/537.36 FlowDown/1.4");
                 c.setRequestProperty("Accept-Encoding","identity");
                 if(session!=null){
                     trusted=trusted && session.matches(resolved);

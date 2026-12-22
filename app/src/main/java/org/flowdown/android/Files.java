@@ -50,14 +50,22 @@ final class Files {
         ArrayList<File> data=new ArrayList<>();
         if(i.mode==0)data.add(new File(root,"payload")); else collect(root,data);
         if(data.isEmpty())throw new IOException();
+        String videoName=i.mode==0&&(i.hls||i.video)?VideoFile.check(data.get(0),i.name):null;
         ContentResolver cr=c.getContentResolver();
         ArrayList<Uri> rows=new ArrayList<>();
         try {
             for(File f:data) {
                 if(!f.isFile() || !f.getCanonicalPath().startsWith(root.getCanonicalPath()+"/"))throw new IOException();
-                String name=i.mode==0?i.name:Links.clean(f.getName());
+                String name=videoName!=null?videoName:i.mode==0?i.name:Links.clean(f.getName());
                 String ext=name.substring(name.lastIndexOf('.')+1).toLowerCase(Locale.ROOT);
                 String type=MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+                if(videoName!=null && ext.equals("ts")){
+                    // Some MediaStore providers interpret .ts as text and append another suffix.
+                    type="video/mp2t";
+                    String suffix=MimeTypeMap.getSingleton().getExtensionFromMimeType(type);
+                    if("m2ts".equals(suffix)||"mts".equals(suffix))
+                        name=name.substring(0,name.length()-2)+suffix;
+                }
                 ContentValues values=new ContentValues();
                 values.put(MediaStore.MediaColumns.DISPLAY_NAME,name);
                 values.put(MediaStore.MediaColumns.MIME_TYPE,type==null?"application/octet-stream":type);
@@ -77,7 +85,7 @@ final class Files {
             for(Uri u:rows)if(cr.update(u,done,null,null)!=1)throw new IOException();
             // MediaStore assigns a unique display name when an earlier copy exists.
             Uri first=rows.get(0);
-            String saved=i.name;
+            String saved=videoName==null?i.name:videoName;
             if(i.mode==0){
                 try(var cursor=cr.query(first,new String[]{MediaStore.MediaColumns.DISPLAY_NAME},null,null,null)){
                     if(cursor!=null && cursor.moveToFirst() && !cursor.isNull(0))saved=cursor.getString(0);

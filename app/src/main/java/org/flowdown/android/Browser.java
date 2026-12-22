@@ -11,6 +11,8 @@ import android.view.inputmethod.*;
 import android.webkit.*;
 import android.widget.*;
 import androidx.activity.OnBackPressedCallback;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
@@ -31,12 +33,18 @@ final class Browser {
     private final LinearProgressIndicator progress;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final AtomicInteger pending=new AtomicInteger();
+    // WebView calls stay on main. Parse snapshots and merge request events in order off the UI thread.
+    private static final java.util.concurrent.Executor capture=
+        java.util.concurrent.Executors.newSingleThreadExecutor();
+    private MediaPage snapshot;
     private WebView web;
     private View fullscreen;
     private WebChromeClient.CustomViewCallback custom;
     private boolean active,loading,ready,scanning,clearing;
     private String current="",cutoff="0";
     private volatile MediaFinder finder;
+    private MediaPicker live;
+    private boolean manual;
     private final OnBackPressedCallback onBack=new OnBackPressedCallback(false){
         @Override public void handleOnBackPressed(){
             if(fullscreen!=null)exitVideo();
@@ -175,10 +183,15 @@ final class Browser {
     }
     private void menu(){
         new MaterialAlertDialogBuilder(a).setTitle("瀏覽器").setItems(
-            new String[]{"偵測說明","關閉網頁","清除網站資料"},(dialog,which)->{
+            new String[]{"偵測說明","關閉網頁","清除網站資料","清除舊資源並重新偵測"},(dialog,which)->{
                 if(which==0)help();
                 if(which==1)closePage();
                 if(which==2)clear();
+                if(which==3 && web!=null && finder!=null){
+                    String url=current;
+                    reset(url);
+                    observeFromNow();
+                }
             }).setNegativeButton("取消",null).show();
     }
     private void help(){
@@ -201,7 +214,7 @@ final class Browser {
             }).show();
     }
     private void counts(){
-        int videos=finder==null?0:finder.page.videos.size(),images=finder==null?0:finder.page.images.size();
+        int videos=snapshot==null?0:snapshot.videos.size(),images=snapshot==null?0:snapshot.images.size();
         String label="影片 "+videos+"   圖片 "+images;
         if(label.contentEquals(media.getText()))return;
         boolean found=videos+images>0;
@@ -212,28 +225,66 @@ final class Browser {
         if(videos+images==1 && media.isShown())media.announceForAccessibility("已找到媒體，點下方數量選擇下載");
     }
     private void pick(){
-        if(finder==null || finder.page.videos.isEmpty()&&finder.page.images.isEmpty()){help();return;}
-        new MediaPicker(a,null,"",1).show(finder.copy());
+        if(finder==null||snapshot==null){help();return;}
+        if(live!=null)return;
+        MediaPicker picker=new MediaPicker(a,null,"",1);
+        live=picker;
+        picker.listen(()->{manual=true;scanNow();},()->{
+            if(live==picker){live=null;manual=false;}
+        });
+        picker.show(snapshot);
+        scanNow();
     }
 
     private void reset(String url){
+        if(live!=null){live.close();live=null;}
+        manual=false;scanning=false;
+        main.removeCallbacks(scan);
         current=url;cutoff="0";ready=false;
         finder=WebSession.origin(url).isEmpty()?null:new MediaFinder(url);
+        snapshot=finder==null?null:new MediaPage(url);
         counts();showControls();
     }
     private void schedule(){
         main.removeCallbacks(scan);
-        if(active&&ready&&web!=null&&finder!=null)main.postDelayed(scan,scanning?1300:300);
+        if(active&&ready&&web!=null&&finder!=null)main.postDelayed(scan,live!=null?500:900);
+    }
+    private void scanNow(){
+        main.removeCallbacks(scan);
+        if(!scanning)main.post(scan);
+    }
+    private void observeFromNow(){
+        MediaFinder target=finder;
+        web.evaluateJavascript("performance.now()",value->{
+            if(finder!=target)return;
+            if(value!=null&&value.matches("[0-9]{1,14}(\\.[0-9]{1,22})?"))cutoff=value;
+            ready=true;scanNow();
+        });
     }
     private final Runnable scan=()->{
         MediaFinder target=finder;
-        if(!active||!ready||web==null||target==null)return;
+        if(!active||!ready||web==null||target==null||scanning)return;
         scanning=true;
         web.evaluateJavascript(MediaFinder.SNAPSHOT.replace("MIN_TIME",cutoff),value->{
-            if(active&&finder==target&&web!=null&&current.equals(web.getUrl())){
-                target.collect(value);counts();
+            if(finder!=target)return;
+            if(!active||web==null||!current.equals(web.getUrl())){
+                scanning=false;schedule();return;
             }
-            schedule();scanning=false;
+            capture.execute(()->{
+                if(finder!=target)return;
+                target.collect(value);
+                MediaPage next=target.copy();
+                main.post(()->{
+                    if(finder!=target)return;
+                    scanning=false;
+                    if(active&&web!=null&&current.equals(web.getUrl())){
+                        snapshot=next;counts();
+                        if(live!=null)live.update(next,manual);
+                        manual=false;
+                    }
+                    schedule();
+                });
+            });
         });
     };
     @SuppressLint("SetJavaScriptEnabled")
@@ -249,6 +300,11 @@ final class Browser {
         settings.setBuiltInZoomControls(true);settings.setDisplayZoomControls(false);
         settings.setUseWideViewPort(true);settings.setLoadWithOverviewMode(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
+        final boolean early;
+        if(WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)){
+            WebViewCompat.addDocumentStartJavaScript(web,PlayerObserver.INSTALL,java.util.Collections.singleton("*"));
+            early=true;
+        }else early=false;
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
                 String link=request.getUrl().toString();
@@ -261,33 +317,37 @@ final class Browser {
                 loading=true;reset(url);
             }
             @Override public void onPageCommitVisible(WebView view,String url){
-                if(view==web&&url.equals(current)){ready=true;schedule();}
+                if(view==web&&url.equals(current)){
+                    if(!early)view.evaluateJavascript(PlayerObserver.INSTALL,null);
+                    ready=true;scanNow();
+                }
             }
             @Override public void doUpdateVisitedHistory(WebView view,String url,boolean reload){
                 if(view!=web)return;
                 if(!url.equals(current) && !WebSession.origin(url).isEmpty()){
                     boolean sameDocument=ready && WebSession.origin(url).equals(WebSession.origin(current));
                     reset(url);
-                    if(sameDocument){
-                        MediaFinder target=finder;
-                        web.evaluateJavascript("performance.now()",value->{
-                            if(finder!=target)return;
-                            if(value!=null&&value.matches("[0-9]{1,14}(\\.[0-9]{1,22})?"))cutoff=value;
-                            ready=true;schedule();
-                        });
-                    }
+                    if(sameDocument)observeFromNow();
                 }
                 showControls();
             }
             @Override public void onPageFinished(WebView view,String url){
                 if(view!=web || !url.equals(view.getUrl()))return;
                 if(!current.equals(url))reset(url);
+                if(!early)view.evaluateJavascript(PlayerObserver.INSTALL,null);
                 loading=false;ready=true;showControls();schedule();
             }
             @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError error){
                 if(view!=web||!request.isForMainFrame())return;
                 loading=false;showControls();
                 a.app.toast(error.getErrorCode()==ERROR_FAILED_SSL_HANDSHAKE?"無法驗證網站的 HTTPS 連線":"無法載入網頁，請檢查網路或網址");
+            }
+            @Override public void onReceivedHttpError(WebView view,WebResourceRequest request,WebResourceResponse response){
+                MediaFinder target=finder;
+                if(view!=web||target==null||request.isForMainFrame()||!"GET".equals(request.getMethod()))return;
+                String url=request.getUrl().toString();
+                if(url.length()>8192)return;
+                capture.execute(()->{if(finder==target)target.failed(url);});
             }
             @Override public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail){
                 if(view==web){closePage();a.app.toast("網頁已停止回應，請重新開啟");}
@@ -308,10 +368,9 @@ final class Browser {
                 String path=request.getUrl().getPath();
                 if(hint==null && (path==null||!path.contains(".")))return null;
                 if(pending.incrementAndGet()>128){pending.decrementAndGet();return null;}
-                main.post(()->{
-                    pending.decrementAndGet();
-                    if(view!=web||finder!=target)return;
-                    target.observe(url,hint);counts();
+                capture.execute(()->{
+                    try{if(finder==target)target.observe(url,hint);}
+                    finally{pending.decrementAndGet();}
                 });
                 return null;
             }
@@ -336,6 +395,7 @@ final class Browser {
             if(link.isEmpty()){a.app.toast("此連結無法直接下載");return;}
             final Item job=new Item();job.url=link;job.pageOrigin=origin;job.limit=1;
             job.hls=MediaPage.kind(link,mime==null?"":mime)==MediaPage.Kind.HLS;
+            job.video=job.hls||MediaPage.kind(link,mime==null?"":mime)==MediaPage.Kind.VIDEO;
             job.autoName=!job.hls;
             job.name=job.hls?Links.clean(Links.name(link).replaceFirst("(?i)\\.m3u8$","")+".ts"):
                     DownloadName.suggest(link,link,disposition,mime);
@@ -374,7 +434,8 @@ final class Browser {
         cancelEdit();destroy();home.setVisibility(View.VISIBLE);loading=false;reset("");
     }
     void destroy(){
-        exitVideo();main.removeCallbacks(scan);finder=null;ready=false;
+        if(live!=null){live.close();live=null;}
+        exitVideo();main.removeCallbacks(scan);finder=null;snapshot=null;ready=false;
         if(web!=null){
             WebView old=web;web=null;stage.removeView(old);old.destroy();
         }

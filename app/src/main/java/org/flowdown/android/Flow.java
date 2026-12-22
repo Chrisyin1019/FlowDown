@@ -244,12 +244,21 @@ public final class Flow extends Application {
                     }
                 };
                 File dir=Files.dir(this,i);
-                boolean mp4=i.hls && Playlist.download(dir,i.url,proxy,watch,session);
-                if(!i.hls)BrowserFile.download(dir,i.url,proxy,watch,session);
+                Playlist initial=null;
+                if(!i.hls){
+                    try{BrowserFile.download(dir,i.url,proxy,watch,session,i.video);}
+                    catch(BrowserFile.Manifest found){
+                        initial=found.playlist;
+                        loop.submit(()->{
+                            if(!watch.cancelled()){i.hls=true;i.autoName=false;i.name=Links.name(i.url);dirty=true;}
+                        }).get();
+                    }
+                }
+                boolean mp4=i.hls && Playlist.download(dir,i.url,proxy,watch,session,initial);
                 loop.execute(()->{
                     if(finishStream(i,token))return;
                     i.total=i.done;i.staged=true;
-                    if(i.hls)i.name=Links.clean(i.name.replaceFirst("(?i)\\.(ts|mp4)$","")+(mp4?".mp4":".ts"));
+                    if(i.hls)i.name=Links.clean(i.name.replaceFirst("(?i)\\.(ts|mp4|m3u8)$","")+(mp4?".mp4":".ts"));
                     export(i);
                 });
             }catch(Exception error){
@@ -342,6 +351,8 @@ public final class Flow extends Application {
                     i.uri=result.uri;i.name=result.name;i.staged=false;i.set(DONE,""); i.url=i.pin=i.tag=i.base=i.rpc=i.pageOrigin="";
                     if(save())discard(i);
                 });
+            }catch(MediaHttp.Problem e){
+                loop.execute(()->{i.staged=false;i.set(RESTART,e.getMessage());save();});
             }catch(Exception e){
                 loop.execute(()->{i.set(ERROR,"無法寫入下載資料夾，請騰出空間再試");save();});
             }

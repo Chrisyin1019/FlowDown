@@ -16,7 +16,7 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         block = data
         if path=='gallery':
             block=b'<video src="/vod.m3u8"></video><img src="/small-id">'
-        elif path=='vod.m3u8':
+        elif path in ('vod.m3u8','untitled'):
             block=b'#EXTM3U\n#EXTINF:1,\n1.ts\n#EXTINF:1,\n2.ts\n#EXT-X-ENDLIST\n'
         elif path in ('1.ts','2.ts'):
             block=bytes([0x47,int(path[0])])+bytes(186)
@@ -42,6 +42,8 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         else:
             self.send_response(200)
         self.send_header('Content-Length',str(end-start+1))
+        if path=='untitled':
+            self.send_header('Content-Type','text/plain')
         if path in ('small-id','plain-named'):
             self.send_header('Content-Type','application/octet-stream')
             self.send_header('Content-Disposition',"attachment; filename=old.zip; filename*=UTF-8''%E6%B8%AC%E8%A9%A6+1.zip")

@@ -8,6 +8,10 @@ import java.util.regex.Matcher;
 
 /** Session-bound transfers use manual redirect handling. Never hand a Cookie header to aria2. */
 final class BrowserFile {
+    static final class Manifest extends IOException {
+        final Playlist playlist;
+        Manifest(Playlist playlist){this.playlist=playlist;}
+    }
     interface Watch extends Playlist.Watch {
         void headers(String name,long total,String tag,boolean ranges);
     }
@@ -23,6 +27,9 @@ final class BrowserFile {
             StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
     }
     static void download(File dir,String url,String proxy,Watch watch,WebSession session)throws IOException{
+        download(dir,url,proxy,watch,session,false);
+    }
+    static void download(File dir,String url,String proxy,Watch watch,WebSession session,boolean video)throws IOException{
         if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException();
         File payload=new File(dir,"payload"),mark=new File(dir,"offset");
         long start=0,known=0;
@@ -53,9 +60,33 @@ final class BrowserFile {
                     length>=0 && length!=known-start)throw new Playlist.Changed();
                 total=known;
             }
-            watch.headers(DownloadName.suggest(url,response.url,c.getHeaderField("Content-Disposition"),response.type),
-                total,tag,start>0 || "bytes".equalsIgnoreCase(c.getHeaderField("Accept-Ranges")));
-            try(RandomAccessFile file=new RandomAccessFile(payload,"rw");InputStream in=c.getInputStream()){
+            try(BufferedInputStream in=new BufferedInputStream(c.getInputStream());RandomAccessFile file=new RandomAccessFile(payload,"rw")){
+                if(video&&start==0){
+                    in.mark(512);
+                    byte[] head=new byte[512];int used=0;
+                    while(used<head.length){
+                        int n=in.read(head,used,head.length-used);
+                        if(n<0)break;
+                        used+=n;
+                    }
+                    in.reset();
+                    String ext=VideoFile.signature(head,used);
+                    if(ext.equals("m3u8")||response.type.contains("mpegurl")){
+                        ByteArrayOutputStream body=new ByteArrayOutputStream();
+                        byte[] part=new byte[8192];
+                        for(int n;(n=in.read(part))!=-1;){
+                            if(watch.cancelled())throw new InterruptedIOException();
+                            if(body.size()+n>MediaHttp.PAGE_LIMIT)throw new MediaHttp.Problem("影片清單太大");
+                            body.write(part,0,n);
+                        }
+                        throw new Manifest(Playlist.parse(response.url,body.toByteArray()));
+                    }
+                    if(response.type.startsWith("image/")||response.type.startsWith("audio/")||
+                        response.type.contains("json")||response.type.startsWith("text/")&&ext.isEmpty())
+                        throw new MediaHttp.Problem("來源沒有傳回影片，請重新播放並整理資源");
+                }
+                watch.headers(DownloadName.suggest(url,response.url,c.getHeaderField("Content-Disposition"),response.type),
+                    total,tag,start>0 || "bytes".equalsIgnoreCase(c.getHeaderField("Accept-Ranges")));
                 file.setLength(start);file.seek(start);
                 long offset=start,now=System.nanoTime(),last=now,sample=start,marked=now;
                 watch.progress(0,0,start,0);
