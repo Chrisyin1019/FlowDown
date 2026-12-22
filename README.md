@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Chrisyin1019/FlowDown/releases/download/v1.5.0/FlowDown-1.5.0.apk"><strong>下載 APK　1.5.0</strong></a>
-  · <a href="https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.5.0">發布說明與校驗碼</a>
+  <a href="https://github.com/Chrisyin1019/FlowDown/releases/download/v1.6.0/FlowDown-1.6.0.apk"><strong>下載 APK　1.6.0</strong></a>
+  · <a href="https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.6.0">發布說明與校驗碼</a>
   · <a href="DEPLOY.md">自架離線代抓</a>
   · <a href="LICENSE">GPL-3.0-only</a>
 </p>
@@ -22,33 +22,33 @@
   <img src="docs/screenshots/media.png" width="30%" alt="播放器顯示目前一部影片、解析度和儲存按鈕">
 </p>
 
-<p align="center"><sub>實際介面，媒體清單為 1.5.0，使用本機測試內容　·　<a href="docs/screenshots/dark.png">查看窄螢幕深色模式</a></sub></p>
+<p align="center"><sub>實際介面，媒體清單為 1.6.0，使用本機測試內容　·　<a href="docs/screenshots/dark.png">查看窄螢幕深色模式</a></sub></p>
 
 ## 安裝與第一筆下載
 
 支援 **Android 10 以上**，同一個 APK 包含 `arm64-v8a` 和 `x86_64`。介面採用繁體中文與 Material Design 3，支援深色模式及自適應圖示。只使用手機下載時，無需註冊或設定伺服器。
 
-1. 從 [GitHub Releases](https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.5.0) 下載 `FlowDown-1.5.0.apk`，在 Android 開啟安裝。已有相同簽章的舊版可直接覆蓋更新。
+1. 從 [GitHub Releases](https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.6.0) 下載 `FlowDown-1.6.0.apk`，在 Android 開啟安裝。已有相同簽章的舊版可直接覆蓋更新。
 2. 點 **下載 → ＋ 新增**，貼上連結。檔名可留空，按 **開始下載**。也可以從其他 App 選 **分享 → FlowDown**。
 3. 點任務右側的按鈕暫停或繼續。點檔名查看進度與續傳狀態，完成後到 **已完成** 開啟檔案。
 
 成品存入 `Download/FlowDown`。移除完成紀錄會保留檔案。下載期間會使用 App 私有暫存，匯出大型檔案時請預留一份成品的額外空間。
 
 <details>
-<summary>核對 1.5.0 安裝檔</summary>
+<summary>核對 1.6.0 安裝檔</summary>
 
 將發行頁的 APK 和 `SHA256SUMS` 放在同一個目錄，執行以下指令。
 
 ```sh
 sha256sum -c SHA256SUMS
-apksigner verify --print-certs FlowDown-1.5.0.apk
+apksigner verify --print-certs FlowDown-1.6.0.apk
 ```
 
 | 核對項目 | 預期值 |
 | --- | --- |
 | 套件名稱 | `org.flowdown.android` |
-| APK 大小 | 9,579,583 bytes |
-| APK SHA-256 | `923bb0a64f8f2c9ffc27d549c584b82e401e915a2979b69dbeeb7a14d6d93e63` |
+| APK 大小 | 9,587,775 bytes |
+| APK SHA-256 | `9ffe931ca2dfe152b5b92332191ddb88bf276f398c99d0ce1f5a9f27f79421d9` |
 | 簽章憑證 SHA-256 | `6dec3ec92ee4433463e07382f21b9d2a748b13f5affd7205b2cf88d9dec19afb` |
 
 </details>
@@ -69,11 +69,16 @@ apksigner verify --print-certs FlowDown-1.5.0.apk
 1. 在 **瀏覽器** 開啟網頁，需要登入時先核對網址。也可以從 TikTok 分享單篇作品到 FlowDown，或在 **新增** 貼上作品網址，點 **前往播放**。
 2. **點網頁上的播放鍵，等畫面開始動。** 底部只會顯示 0 或 1 部影片，旁邊的圖片數量分開計算。換片時會移除上一部的勾選。
 3. 點底部媒體數量，確認解析度和網域。清單會即時更新，按右上角的重新整理可立即檢查。
-4. 依按鈕提示儲存。完成後到 **已完成** 點播放，右上角可選其他播放器。
+4. 優先選 **下載**。任務進入佇列後，可以離開瀏覽器。完成後到 **已完成** 點播放，右上角可選其他播放器。
 
-**儲存影片** 會使用目前的網頁播放器。請保持網頁開啟，不要跳轉、切換畫質或拖動播放進度。看到進度停住時，確認網頁播放器仍在播放。可隨時取消。這條路徑沿用瀏覽器網路，不能套用下載 Proxy、背景續傳或 VPS 代抓。
+**背景下載**　FlowDown 會嘗試從正在播放的影片元素或對應的 hls.js、Video.js、JW Player 取得單一來源。使用 **設定 → 下載佇列 → 每檔連線上限** 設定 1 到 16 線，預設 8 線。設定會套用於新任務，也會取代舊版瀏覽器影片與 HLS 未完成任務原本固定的單線限制。可另選 HTTP Proxy。
 
-**下載** 會把播放器實際使用的直連加入佇列。可選 HTTP Proxy，符合續傳條件時可繼續下載。圖片分頁可全選、分頁或只勾選需要的圖片，最多顯示 120 筆。
+- 網站接受 Range 時，影片可分段同時抓取。遇到單次回應只有幾 MB 的網站，會依伺服器回覆的實際範圍接續。網站忽略 Range 則使用單線。
+- 未加密的 HLS 點播可並行下載分段。依播放順序寫入，完整寫好的連續分段可以續傳。畫面顯示的是目前正在執行的請求數，最後幾段會下降。
+
+**儲存影片** 或 **改從播放器儲存**　如果網站只讓瀏覽器存取內容，或背景下載被網站拒絕，可回到網頁重新播放並選用這個方式。這條路徑直接讀取網頁資料，無法獨立多線、套用下載 Proxy、背景續傳或 VPS 代抓。保持頁面開啟並從頭播放，不要跳轉、切換畫質或拖動進度。若顯示等候下一段，代表網頁還沒提供新資料，進度可能會暫停。可隨時取消。
+
+圖片分頁可全選、分頁或只勾選需要的圖片，最多顯示 120 筆。
 
 <details>
 <summary>為什麼能播放，卻沒有可儲存的影片？</summary>

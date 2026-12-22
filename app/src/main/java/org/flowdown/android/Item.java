@@ -38,10 +38,12 @@ final class Item implements Cloneable {
             .put("state",state.name()).put("proxy",proxy).put("cloud",cloud).put("submitted",submitted)
             .put("ranged",ranged).put("staged",staged).put("autoName",autoName).put("limit",limit).put("mode",mode)
             .put("hls",hls).put("video",video).put("segment",segment).put("segments",segments).put("pageOrigin",pageOrigin)
+            .put("videoSplit",true)
             .put("done",done).put("total",total).put("map",map);
     }
     Item(){}
-    Item(JSONObject o) throws Exception {
+    Item(JSONObject o) throws Exception {this(o,1);}
+    Item(JSONObject o,int defaultSplit) throws Exception {
         id=o.getString("id"); name=o.getString("name"); url=o.getString("url"); tag=o.optString("tag");
         pin=o.optString("pin"); uri=o.optString("uri"); reason=o.optString("reason");
         rpc=o.optString("rpc"); base=o.optString("base"); remoteId=o.getString("remoteId");
@@ -53,6 +55,9 @@ final class Item implements Cloneable {
         video=o.optBoolean("video",hls);
         if(!cloud && http())pageOrigin=o.optString("pageOrigin");
         limit=o.getInt("limit"); mode=o.getInt("mode"); done=o.getLong("done"); total=o.getLong("total"); map=o.optInt("map");
+        // Before 1.6 these two paths always overwrote the user's split setting with one.
+        if(!o.optBoolean("videoSplit")&&limit==1&&streaming()&&(hls||video)&&!staged&&state!=State.DONE)
+            limit=Math.max(1,Math.min(16,defaultSplit));
         if(runnable() || state==State.SAVING) set(State.QUEUED,"等待恢復");
     }
 }

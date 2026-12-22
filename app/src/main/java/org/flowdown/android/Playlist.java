@@ -78,6 +78,8 @@ final class Playlist {
         return p;
     }
     interface Watch {
+        default int limit(){return 1;}
+        default void connections(int active){}
         boolean cancelled();
         void progress(int done,int count,long bytes,long speed);
     }
@@ -118,39 +120,33 @@ final class Playlist {
                 }catch(EOFException invalid){throw new Changed();}
             }
             data.setLength(offset);data.seek(offset);
-            long last=System.nanoTime(),sample=offset;
-            byte[] buf=new byte[65536];
             watch.progress(index,parts.size(),offset,0);
-            for(int n=index;n<parts.size();n++){
-                if(watch.cancelled())throw new InterruptedIOException();
+            VideoParts.download(dir,data,watch,index,parts.size(),true,(n,out,worker)->{
                 try(MediaHttp c=MediaHttp.open(origin,parts.get(n),proxy,session,0,"");
                     BufferedInputStream in=new BufferedInputStream(c.connection.getInputStream())){
-                    long size=c.connection.getContentLengthLong(),start=offset;
+                    long size=c.connection.getContentLengthLong(),received=0;
                     in.mark(16);
                     byte[] head=new byte[8];new DataInputStream(in).readFully(head);in.reset();
                     String box=new String(head,4,4,StandardCharsets.US_ASCII);
                     if(mp4?!box.matches("ftyp|styp|sidx|moof|emsg|prft|free"):head[0]!=0x47)
                         throw new Problem("分段內容不是支援的 TS 或 MP4 影片");
-                    int len;
-                    while((len=in.read(buf))!=-1){
-                        if(watch.cancelled())throw new InterruptedIOException();
-                        data.write(buf,0,len);offset+=len;
-                        long now=System.nanoTime();
-                        if(now-last>400000000L){
-                            watch.progress(n,parts.size(),offset,(long)((offset-sample)*1e9/(now-last)));
-                            last=now;sample=offset;
-                        }
+                    byte[] buf=new byte[65536];
+                    for(int len;(len=in.read(buf))!=-1;){
+                        worker.check();
+                        out.write(buf,0,len);received+=len;
+                        worker.received(len);
                     }
-                    if(size>=0 && offset-start!=size)throw new EOFException();
-                    if(!mp4 && (offset-start)%188!=0)throw new Problem("TS 分段長度異常");
+                    if(size>=0&&received!=size)throw new EOFException();
+                    if(!mp4&&received%188!=0)throw new Problem("TS 分段長度異常");
                 }
+            },next->{
                 data.getFD().sync();
-                try(FileOutputStream stream=new FileOutputStream(tmp); DataOutputStream out=new DataOutputStream(stream)){
-                    out.write(identity);out.writeInt(n+1);out.writeLong(offset);out.flush();stream.getFD().sync();
+                try(FileOutputStream stream=new FileOutputStream(tmp);DataOutputStream out=new DataOutputStream(stream)){
+                    out.write(identity);out.writeInt(next);out.writeLong(data.getFilePointer());
+                    out.flush();stream.getFD().sync();
                 }
                 java.nio.file.Files.move(tmp.toPath(),checkpoint.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
-                watch.progress(n+1,parts.size(),offset,0);
-            }
+            });
         }
     }
 }

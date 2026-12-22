@@ -52,6 +52,9 @@ final class MediaHttp implements Closeable {
         return open(origin,link,proxy,session,offset,validator,false);
     }
     static MediaHttp open(String origin,String link,String proxy,WebSession session,long offset,String validator,boolean video) throws IOException {
+        return open(origin,link,proxy,session,offset,validator,video,-1);
+    }
+    static MediaHttp open(String origin,String link,String proxy,WebSession session,long offset,String validator,boolean video,long last) throws IOException {
         boolean trusted=session!=null && session.matches(origin);
         for(int hop=0;hop<7;hop++){
             if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
@@ -65,18 +68,17 @@ final class MediaHttp implements Closeable {
                 c.setInstanceFollowRedirects(false);c.setConnectTimeout(9000);c.setReadTimeout(12000);
                 c.setUseCaches(false);
                 c.setRequestProperty("User-Agent",session!=null?session.agent:
-                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Mobile Safari/537.36 FlowDown/1.5");
+                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Mobile Safari/537.36 FlowDown/1.6");
                 c.setRequestProperty("Accept-Encoding","identity");
                 if(session!=null){
                     trusted=trusted && session.matches(resolved);
                     if(trusted)session.attach(c,resolved);
-                    if(video&&offset==0)c.setRequestProperty("Range","bytes=0-");
                     if(video && hop==0&&!trusted&&session.site.startsWith("https:")&&resolved.startsWith("https:"))
                         c.setRequestProperty("Referer",session.site);
-                    if(offset>0){
-                        c.setRequestProperty("Range","bytes="+offset+"-");
-                        c.setRequestProperty("If-Range",validator);
-                    }
+                }
+                if(video||offset>0){
+                    c.setRequestProperty("Range","bytes="+offset+"-"+(last<0?"":Long.toString(last)));
+                    if(!validator.isEmpty())c.setRequestProperty("If-Range",validator);
                 }
                 int code=c.getResponseCode();
                 if(code==301||code==302||code==303||code==307||code==308){

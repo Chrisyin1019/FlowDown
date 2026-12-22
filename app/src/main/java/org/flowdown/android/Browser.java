@@ -231,7 +231,7 @@ final class Browser {
     private void pick(){
         if(finder==null||snapshot==null){help();return;}
         if(live!=null)return;
-        MediaPicker picker=new MediaPicker(a,null,"",1);
+        MediaPicker picker=new MediaPicker(a,null,"",a.app.settings.optInt("split",8));
         live=picker;
         picker.listen(player,()->{manual=true;scanNow();},()->{
             if(live==picker){live=null;manual=false;}
@@ -407,7 +407,7 @@ final class Browser {
             if(origin.isEmpty())origin=WebSession.origin(url);
             String link=MediaHttp.resolve(origin,url);
             if(link.isEmpty()){a.app.toast("此連結無法直接下載");return;}
-            final Item job=new Item();job.url=link;job.pageOrigin=origin;job.limit=1;
+            final Item job=new Item();job.url=link;job.pageOrigin=origin;job.limit=a.app.settings.optInt("split",8);
             job.hls=MediaPage.kind(link,mime==null?"":mime)==MediaPage.Kind.HLS;
             job.video=job.hls||MediaPage.kind(link,mime==null?"":mime)==MediaPage.Kind.VIDEO;
             job.autoName=!job.hls;

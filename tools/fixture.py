@@ -14,6 +14,14 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             return
         block = data
+        if path.startswith('clip-'):
+            block = b'\x00\x00\x00\x20ftypisom' + data[12:]
+        if path == 'many.m3u8':
+            block = ('#EXTM3U\n' + ''.join('#EXTINF:2,\npiece-%d.ts\n' % n for n in range(24)) + '#EXT-X-ENDLIST\n').encode()
+        if path.startswith('piece-'):
+            n = int(path[6:-3])
+            block = (bytes([0x47,n])+bytes(186))*1350
+            time.sleep(.04 if n%4==0 else .005)
         if path == 'player':
             if self.headers.get('Range') != 'bytes=0-':
                 self.send_error(400)
@@ -32,18 +40,27 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         start, end = 0, len(block)-1
         value = self.headers.get('Range', '')
         print(time.time(), self.path, value, self.headers.get('If-Range',''), flush=True)
-        if value and not path.startswith('plain'):
+        if value and not path.startswith('plain') and path != 'clip-single':
             m = re.fullmatch('bytes=(\\d+)-(\\d*)', value)
             if not m:
                 self.send_error(416)
                 return
             start=int(m[1])
             if m[2]:end=min(end,int(m[2]))
+            if path.startswith('clip-'):
+                if path=='clip-fixed':end=len(block)-1
+                end=min(end,start+(4550000 if not m[2] else 380000)-1)
+                if start and self.headers.get('If-Range')!='"fixture1"':
+                    self.send_error(412)
+                    return
+                if m[2]:
+                    time.sleep(.015)
             if start>end:
                 self.send_error(416)
                 return
             self.send_response(206)
-            self.send_header('Content-Range',f'bytes {start}-{end}/{len(block)}')
+            pos = start+1 if path=='clip-wrong' and start else start
+            self.send_header('Content-Range',f'bytes {pos}-{end}/{len(block)}')
         else:
             self.send_response(200)
         self.send_header('Content-Length',str(end-start+1))
@@ -57,7 +74,7 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             self.send_header('Content-Disposition',"attachment; filename=old.zip; filename*=UTF-8''%E6%B8%AC%E8%A9%A6+1.zip")
         if path=='small-mime':
             self.send_header('Content-Type','application/zip')
-        self.send_header('ETag','"fixture2"' if path.startswith('changed') else '"fixture1"')
+        self.send_header('ETag','"fixture2"' if path.startswith('changed') or path=='clip-replaced' and start else '"fixture1"')
         self.end_headers()
         try:
             for n in range(start,end+1,16384):

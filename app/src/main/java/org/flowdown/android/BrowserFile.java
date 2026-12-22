@@ -16,6 +16,57 @@ final class BrowserFile {
         void headers(String name,long total,String tag,boolean ranges);
     }
 
+    private static final int PIECE=1024*1024;
+    private static String validator(HttpURLConnection c){
+        String tag=c.getHeaderField("ETag");
+        if(tag==null||!tag.startsWith("\""))tag=c.getHeaderField("Last-Modified");
+        return tag==null||tag.length()>512||!tag.matches("[ -~]+")?"":tag;
+    }
+    private record Range(long last,long total) {}
+    private static Range range(HttpURLConnection c,long start,long expected)throws IOException{
+        String header=c.getHeaderField("Content-Range");
+        Matcher m=Links.RANGE.matcher(header==null?"":header);
+        try{
+            if(!m.matches()||Long.parseLong(m.group(1))!=start)throw new Playlist.Changed();
+            long last=Long.parseLong(m.group(2)),total=Long.parseLong(m.group(3)),length=c.getContentLengthLong();
+            if(last<start||last>=total||expected!=0&&expected!=total||length>=0&&length!=last-start+1)
+                throw new Playlist.Changed();
+            return new Range(last,total);
+        }catch(NumberFormatException invalid){throw new Playlist.Changed();}
+    }
+    private static void ranges(File dir,RandomAccessFile file,String url,String destination,String proxy,
+                               Watch watch,WebSession session,String tag,long total)throws IOException{
+        long base=file.getFilePointer();
+        long count=(total-base-1)/PIECE+1;
+        if(count>Integer.MAX_VALUE)throw new MediaHttp.Problem("影片分段數過多");
+        VideoParts.download(dir,file,watch,0,(int)count,false,(index,out,worker)->{
+            long first=base+(long)index*PIECE,stop=Math.min(total,first+PIECE);
+            byte[] buffer=new byte[65536];
+            // Some CDNs cap even an explicit range. Advance only by bytes actually validated.
+            for(int request=0;first<stop;request++){
+                worker.check();
+                if(request>=64)throw new MediaHttp.Problem("網站回傳的影片範圍過短");
+                try(MediaHttp part=MediaHttp.open(url,url,proxy,session,first,tag,true,stop-1)){
+                    HttpURLConnection c=part.connection;
+                    if(c.getResponseCode()!=206||!tag.equals(validator(c))||tag.isEmpty()&&!destination.equals(part.url)
+                            ||c.getContentEncoding()!=null&&!"identity".equalsIgnoreCase(c.getContentEncoding())
+                            ||part.type.contains("html")||part.type.contains("json"))throw new Playlist.Changed();
+                    Range got=range(c,first,total);
+                    // A CDN may enforce its own response size. Never write beyond this slot.
+                    long left=Math.min(stop,got.last+1)-first;
+                    try(InputStream in=c.getInputStream()){
+                        while(left>0){
+                            worker.check();
+                            int n=in.read(buffer,0,(int)Math.min(left,buffer.length));
+                            if(n<0)throw new EOFException();
+                            out.write(buffer,0,n);left-=n;worker.received(n);
+                        }
+                    }
+                    first=got.last+1;
+                }
+            }
+        },next->checkpoint(dir,file,total,tag));
+    }
     private static void checkpoint(File dir,RandomAccessFile file,long total,String validator)throws IOException{
         file.getFD().sync();
         File next=new File(dir,"offset.new");
@@ -37,36 +88,26 @@ final class BrowserFile {
         if(mark.isFile()){
             try(DataInputStream in=new DataInputStream(new FileInputStream(mark))){
                 start=in.readLong();known=in.readLong();old=in.readUTF();
-                if(start<0 || start>payload.length() || start>0 && (old.isEmpty() || start>=known))
+                if(start<0 || start>payload.length() || start>0 && (old.isEmpty() || start>known))
                     throw new Playlist.Changed();
             }catch(EOFException damaged){throw new Playlist.Changed();}
         }else if(payload.length()>0)throw new Playlist.Changed();
         if(watch.cancelled())throw new InterruptedIOException();
+        if(start>0&&start==known){
+            watch.progress(0,0,start,0);return;
+        }
         try(MediaHttp response=MediaHttp.open(url,url,proxy,session,start,old,video)){
             HttpURLConnection c=response.connection;
             if(response.type.equals("text/html")||response.type.equals("application/xhtml+xml"))
                 throw new MediaHttp.Problem("網站傳回網頁，請回瀏覽器登入或重新播放");
             if(c.getContentEncoding()!=null && !"identity".equalsIgnoreCase(c.getContentEncoding()))
                 throw new MediaHttp.Problem("網站使用不支援的壓縮格式");
-            String tag=c.getHeaderField("ETag");
-            if(tag==null || !tag.startsWith("\""))tag=c.getHeaderField("Last-Modified");
-            if(tag==null || tag.length()>512 || !tag.matches("[ -~]+"))tag="";
-            long length=c.getContentLengthLong(),total=Math.max(0,length);
-            if(start==0&&c.getResponseCode()==206){
-                String range=c.getHeaderField("Content-Range");
-                Matcher m=Links.RANGE.matcher(range==null?"":range);
-                if(!m.matches()||!m.group(1).equals("0")||Long.parseLong(m.group(2))!=Long.parseLong(m.group(3))-1||
-                    length>=0&&length!=Long.parseLong(m.group(3)))throw new MediaHttp.Problem("網站只提供部分影片，無法儲存完整檔案");
-                total=Long.parseLong(m.group(3));
-            }
-            if(start>0){
-                String range=c.getHeaderField("Content-Range");
-                Matcher m=Links.RANGE.matcher(range==null?"":range);
-                if(!tag.equals(old)||!m.matches()||!m.group(1).equals(""+start)||
-                    !m.group(2).equals(""+(known-1))||!m.group(3).equals(""+known)||
-                    length>=0 && length!=known-start)throw new Playlist.Changed();
-                total=known;
-            }
+            String tag=validator(c);
+            boolean ranged=c.getResponseCode()==206;
+            if(start>0&&(!tag.equals(old)||!ranged))throw new Playlist.Changed();
+            Range reply=ranged?range(c,start,known):null;
+            long total=ranged?reply.total:Math.max(0,c.getContentLengthLong());
+            boolean split=video&&ranged&&(reply.last+1<total||watch.limit()>1&&total-start>PIECE);
             try(BufferedInputStream in=new BufferedInputStream(c.getInputStream());RandomAccessFile file=new RandomAccessFile(payload,"rw")){
                 String ext="";
                 if(video&&start==0){
@@ -97,11 +138,26 @@ final class BrowserFile {
                     ext.isEmpty()?response.type:null);
                 if(!ext.isEmpty()&&!name.contains("."))name=Links.clean(name+"."+ext);
                 watch.headers(name,
-                    total,tag,start>0 || "bytes".equalsIgnoreCase(c.getHeaderField("Accept-Ranges")));
+                    total,tag,ranged || "bytes".equalsIgnoreCase(c.getHeaderField("Accept-Ranges")));
                 file.setLength(start);file.seek(start);
                 long offset=start,now=System.nanoTime(),last=now,sample=start,marked=now;
                 watch.progress(0,0,start,0);
                 byte[] buf=new byte[65536];
+                if(split){
+                    long end=Math.min(reply.last+1,start+256*1024);
+                    while(offset<end){
+                        if(watch.cancelled())throw new InterruptedIOException();
+                        int n=in.read(buf,0,(int)Math.min(end-offset,buf.length));
+                        if(n<0)throw new EOFException();
+                        file.write(buf,0,n);offset+=n;
+                    }
+                    in.close();response.close();
+                    checkpoint(dir,file,total,tag);
+                    ranges(dir,file,url,response.url,proxy,watch,session,tag,total);
+                    if(file.getFilePointer()!=total)throw new EOFException();
+                    watch.progress(0,0,total,0);
+                    return;
+                }
                 try{
                     while(true){
                         if(watch.cancelled())throw new InterruptedIOException();

@@ -55,6 +55,10 @@ public class MediaTest {
         Item restored=new Item(i.json());
         assertTrue(restored.hls);assertTrue(restored.proxy);assertEquals(2,restored.segment);
         assertEquals(Item.State.QUEUED,restored.state);assertEquals("test.ts",restored.name);
+        assertEquals(1,new Item(i.json(),8).limit);
+        var legacy=i.json();legacy.remove("videoSplit");
+        assertEquals(8,new Item(legacy,8).limit);
+        assertEquals(1,new Item(legacy,1).limit);
     }
     static final class Stop implements Playlist.Watch{
         int count;boolean stop;

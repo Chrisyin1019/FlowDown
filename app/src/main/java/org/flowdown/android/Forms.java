@@ -151,7 +151,7 @@ final class Forms {
             i.proxy=proxy.isChecked();i.limit=(int)n.getValue();i.cloud=cloud.isChecked();
             i.autoName=typed.isEmpty() && i.http() && !i.cloud;
             if(i.http() && !i.cloud && MediaPage.kind(i.url,"")==MediaPage.Kind.HLS){
-                i.hls=true;i.limit=1;i.autoName=false;
+                i.hls=true;i.autoName=false;
                 i.name=Links.clean(i.name.replaceFirst("(?i)\\.(m3u8|mp4|ts)$","")+".ts");
             }
             if(i.proxy && config.optString("proxy").isEmpty()){app.toast("請先到設定填寫 Proxy");return;}

@@ -33,6 +33,7 @@ final class MediaPicker {
     private TextView feedback,cap;
     private Runnable rescan,closed;
     private PlayerCapture player;
+    private MaterialCheckBox route;
     private boolean userSwitched,interacted;
     private static final int PAGE=12;
     MediaPicker(MainActivity a,AlertDialog parent,String proxy,int connections){
@@ -111,7 +112,7 @@ final class MediaPicker {
             selected.add(photos?page.images.get(0):page.videos.get(0));
         LinearLayout form=a.box(false);
         String site=parent==null?WebSession.origin(page.origin):"";
-        MaterialCheckBox route=new MaterialCheckBox(a);
+        route=new MaterialCheckBox(a);
         if(!site.isEmpty()){
             TextView host=a.text(site.substring(0,site.length()-1),14,R.color.muted,false);
             host.setSingleLine();host.setEllipsize(TextUtils.TruncateAt.END);
@@ -158,7 +159,7 @@ final class MediaPicker {
             }
             List<Item> batch=new ArrayList<>();
             for(MediaPage.Entry e:selected){
-                Item i=e.job(!proxy.isEmpty()||route.isChecked(),e.kind==MediaPage.Kind.HLS?1:connections);
+                Item i=e.job(!proxy.isEmpty()||route.isChecked(),e.kind==MediaPage.Kind.IMAGE?1:connections);
                 i.pageOrigin=site;batch.add(i);
             }
             submitted=true;dialog.dismiss();if(parent!=null)parent.dismiss();a.submitBatch(batch);
@@ -209,6 +210,13 @@ final class MediaPicker {
                 row.addView(text,a.flex());
                 row.addView(check(e,row),a.d(48),a.d(48));list.addView(row,-1,-2);
                 if(e.buffered)list.addView(a.text("直接儲存播放器中的內容。請保持網頁開啟，暫時不要拖動進度。",14,R.color.muted,false));
+                else if(player!=null){
+                    list.addView(a.text(a.getString(R.string.video_connections,connections),14,R.color.muted,false));
+                    if(player.canSave(e))list.addView(textButton("改從播放器儲存",()->{
+                        if(route.isChecked()){a.app.toast("請先取消下載 Proxy");return;}
+                        submitted=true;dialog.dismiss();player.save(e);
+                    }));
+                }
             }else{
                 if(i%2==0){
                     line=a.box(true);a.gap(list,6);list.addView(line,-1,-2);

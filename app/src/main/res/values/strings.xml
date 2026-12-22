@@ -6,8 +6,9 @@
     <string name="media_scanning">正在重新整理…</string>
     <string name="browser_proxy">下載時使用 Proxy</string>
     <string name="media_selected">已選 %1$d 項</string>
+    <string name="video_connections">可在背景下載，最多 %1$d 線。實際連線數依來源而定。</string>
     <string name="capture_read">已讀取 %1$s</string>
-    <string name="capture_wait">已讀取 %1$s，等候播放器載入下一段</string>
+    <string name="capture_wait">已讀取 %1$s，等候下一段。網頁已播放 %2$d 秒</string>
     <string name="slider_count">%1$s　%2$d</string>
     <string name="speed">%1$s/s</string>
     <string name="file_size">%1$s%2$s</string>

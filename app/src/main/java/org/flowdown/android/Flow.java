@@ -37,7 +37,7 @@ public final class Flow extends Application {
                 vault=new Vault(this);
                 settings=new JSONObject(vault.read("config","{}"));
                 JSONArray array=new JSONArray(vault.read("queue","[]"));
-                for(int n=0;n<array.length();n++) items.add(new Item(array.getJSONObject(n)));
+                for(int n=0;n<array.length();n++)items.add(new Item(array.getJSONObject(n),settings.optInt("split",8)));
                 publish(); loaded=true;
             } catch(Exception e){
                 unavailable=true; toast("無法解密本機資料，已停止寫入");
@@ -226,6 +226,9 @@ public final class Flow extends Application {
             try{
                 WebSession session=session(i.pageOrigin);
                 BrowserFile.Watch watch=new BrowserFile.Watch(){
+                    private volatile int active=1;
+                    public int limit(){return i.limit;}
+                    public void connections(int n){active=n;}
                     public void headers(String name,long total,String tag,boolean ranges){
                         loop.execute(()->{
                             if(cancelled())return;
@@ -235,9 +238,10 @@ public final class Flow extends Application {
                     }
                     public boolean cancelled(){return i.generation!=token;}
                     public void progress(int done,int count,long bytes,long rate){
+                        int connections=active;
                         loop.execute(()->{
                             if(cancelled())return;
-                            i.set(ACTIVE,"");i.segment=done;i.segments=count;i.count=1;i.done=bytes;
+                            i.set(ACTIVE,"");i.segment=done;i.segments=count;i.count=connections;i.done=bytes;
                             if(rate>0)i.speed=rate;
                             long now=SystemClock.elapsedRealtime();
                             if(now-lastSave>=2000)dirty=true;

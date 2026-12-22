@@ -24,6 +24,55 @@ final class PlayerObserver {
               return result;
             }}catch(e){}
           }
+          // Bind Hls instances to their own element. No network log, guessed URLs or page-wide video list.
+          const controllers=new WeakMap(), installed=new WeakSet();
+          function bindHls(){
+            try{
+              const proto=window.Hls?.prototype;
+              if(!proto||installed.has(proto)||typeof proto.attachMedia!=='function')return;
+              installed.add(proto);
+              wrap(proto,'attachMedia',(player,args)=>{
+                const v=player.media||args[0]?.media||args[0];
+                if(v instanceof HTMLVideoElement)controllers.set(v,player);
+              });
+            }catch(err){}
+          }
+          bindHls();
+          document.addEventListener('load',e=>{if(e.target instanceof HTMLScriptElement)bindHls()},true);
+          document.addEventListener('DOMContentLoaded',bindHls,true);
+          function playerLink(v){
+            function link(value){
+              if(!value||typeof value!=='string'||value.length>8192)return '';
+              try{
+                const u=new URL(value,v.baseURI);
+                return /^https?:$/.test(u.protocol)&&!u.username&&!u.password?u.href:'';
+              }catch(e){return ''}
+            }
+            try{
+              const h=controllers.get(v)||v.hls||window.hls;
+              if(h&&h.media===v){
+                const level=h.levels?.[h.currentLevel],detail=level?.details;
+                if(detail?.live||h.audioTracks?.some(t=>t.url))return '';
+                return link(detail?.url)||link(h.url);
+              }
+              const box=v.closest('.video-js'),p=box&&(box.player||window.videojs?.getPlayer?.(box.id));
+              if(box&&p&&p.el?.()===box){
+                const src=link(p.currentSource?.()?.src);
+                if(src)return src;
+              }
+              const jw=v.closest('.jwplayer');
+              if(jw?.id&&typeof window.jwplayer==='function'){
+                const p=window.jwplayer(jw.id);
+                if(p?.getContainer?.()===jw){
+                  const src=link(p.getPlaylistItem?.()?.file);
+                  if(src)return src;
+                }
+              }
+              const source=v.querySelector('source[src]');
+              if(source&&!v.querySelector('source[src] ~ source[src]'))return link(source.src);
+              return link(v.dataset.hls)||link(v.dataset.manifest);
+            }catch(e){return ''}
+          }
           function drop(s){
             if(!s||s.bad)return;
             s.bad=true;cached-=s.bytes;s.bytes=0;s.queue=[];held.delete(s);
@@ -93,7 +142,7 @@ final class PlayerObserver {
             if(!area)return null;
             return {op:'player',id:current.id,area,manual:current.manual,paused:v.paused||v.ended,
               width:v.videoWidth,height:v.videoHeight,duration:Number.isFinite(v.duration)?v.duration:0,
-              url:current.mode==='url'?current.url:'',mode:current.mode};
+              url:current.mode==='url'?current.url:current.mode==='mse'?playerLink(v):'',mode:current.mode};
           }
           Object.defineProperty(window,key,{value:{info}});
           function announce(force){
@@ -184,11 +233,11 @@ final class PlayerObserver {
                 if(v.ended||v.buffered.length===1&&v.buffered.start(0)<0.25&&
                     v.buffered.end(0)>=v.duration-0.18 && Number.isFinite(v.duration))
                   return respond(t,'end');
-                return respond(t,'wait');
+                return respond(t,'wait',{time:Math.floor(v.currentTime)});
               }
               if(e.blob && t.offset===e.blob.size)return respond(t,'end');
-              const chunk=part.blob.slice(t.offset,t.offset+piece);
-              const data=await new Promise((resolve,reject)=>{
+              const chunk=part.blob.slice(t.offset,t.offset+(t.binary?2*piece:piece));
+              const data=t.binary?await chunk.arrayBuffer():await new Promise((resolve,reject)=>{
                 const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(chunk);
               });
               if(t!==transfer||invalid(e)||s?.bad)return respond(t,'incomplete');
@@ -197,14 +246,18 @@ final class PlayerObserver {
               if(s && t.offset===part.blob.size){
                 s.queue.shift();cached-=part.blob.size;s.bytes-=part.blob.size;t.offset=0;
               }
-              respond(t,'data',{track:part.index,data});
+              if(t.binary){
+                const packet=new Uint8Array(33+data.byteLength);
+                packet.set(new TextEncoder().encode(t.token));packet[32]=part.index;
+                packet.set(new Uint8Array(data),33);port.postMessage(packet.buffer);
+              }else respond(t,'data',{track:part.index,data});
             }catch(e){respond(t,'incomplete')}finally{t.busy=false}
           }
           port.onmessage=e=>{
             try{
               const c=JSON.parse(e.data);
               if(c.op==='start'&&current&&c.id===current.id&&current.mode!=='url'){
-                transfer={entry:current,token:c.token,offset:0,busy:false};
+                transfer={entry:current,token:c.token,offset:0,busy:false,binary:!!c.binary};
                 begin(transfer);
               }else if(transfer&&c.token===transfer.token){
                 if(c.op==='next')pull(transfer);
