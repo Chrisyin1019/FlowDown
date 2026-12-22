@@ -42,7 +42,7 @@ final class BrowserFile {
             }catch(EOFException damaged){throw new Playlist.Changed();}
         }else if(payload.length()>0)throw new Playlist.Changed();
         if(watch.cancelled())throw new InterruptedIOException();
-        try(MediaHttp response=MediaHttp.open(url,url,proxy,session,start,old)){
+        try(MediaHttp response=MediaHttp.open(url,url,proxy,session,start,old,video)){
             HttpURLConnection c=response.connection;
             if(response.type.equals("text/html")||response.type.equals("application/xhtml+xml"))
                 throw new MediaHttp.Problem("網站傳回網頁，請回瀏覽器登入或重新播放");
@@ -52,6 +52,13 @@ final class BrowserFile {
             if(tag==null || !tag.startsWith("\""))tag=c.getHeaderField("Last-Modified");
             if(tag==null || tag.length()>512 || !tag.matches("[ -~]+"))tag="";
             long length=c.getContentLengthLong(),total=Math.max(0,length);
+            if(start==0&&c.getResponseCode()==206){
+                String range=c.getHeaderField("Content-Range");
+                Matcher m=Links.RANGE.matcher(range==null?"":range);
+                if(!m.matches()||!m.group(1).equals("0")||Long.parseLong(m.group(2))!=Long.parseLong(m.group(3))-1||
+                    length>=0&&length!=Long.parseLong(m.group(3)))throw new MediaHttp.Problem("網站只提供部分影片，無法儲存完整檔案");
+                total=Long.parseLong(m.group(3));
+            }
             if(start>0){
                 String range=c.getHeaderField("Content-Range");
                 Matcher m=Links.RANGE.matcher(range==null?"":range);
@@ -61,6 +68,7 @@ final class BrowserFile {
                 total=known;
             }
             try(BufferedInputStream in=new BufferedInputStream(c.getInputStream());RandomAccessFile file=new RandomAccessFile(payload,"rw")){
+                String ext="";
                 if(video&&start==0){
                     in.mark(512);
                     byte[] head=new byte[512];int used=0;
@@ -70,8 +78,8 @@ final class BrowserFile {
                         used+=n;
                     }
                     in.reset();
-                    String ext=VideoFile.signature(head,used);
-                    if(ext.equals("m3u8")||response.type.contains("mpegurl")){
+                    ext=VideoFile.signature(head,used);
+                    if(ext.equals("m3u8")){
                         ByteArrayOutputStream body=new ByteArrayOutputStream();
                         byte[] part=new byte[8192];
                         for(int n;(n=in.read(part))!=-1;){
@@ -85,7 +93,10 @@ final class BrowserFile {
                         response.type.contains("json")||response.type.startsWith("text/")&&ext.isEmpty())
                         throw new MediaHttp.Problem("來源沒有傳回影片，請重新播放並整理資源");
                 }
-                watch.headers(DownloadName.suggest(url,response.url,c.getHeaderField("Content-Disposition"),response.type),
+                String name=DownloadName.suggest(url,response.url,c.getHeaderField("Content-Disposition"),
+                    ext.isEmpty()?response.type:null);
+                if(!ext.isEmpty()&&!name.contains("."))name=Links.clean(name+"."+ext);
+                watch.headers(name,
                     total,tag,start>0 || "bytes".equalsIgnoreCase(c.getHeaderField("Accept-Ranges")));
                 file.setLength(start);file.seek(start);
                 long offset=start,now=System.nanoTime(),last=now,sample=start,marked=now;

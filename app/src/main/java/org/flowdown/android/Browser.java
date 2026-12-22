@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 final class Browser {
     final LinearLayout container;
     private final MainActivity a;
+    private PlayerCapture player;
     private final LinearLayout dock;
     private final FrameLayout stage;
     private final EditText address;
@@ -45,6 +46,7 @@ final class Browser {
     private volatile MediaFinder finder;
     private MediaPicker live;
     private boolean manual;
+    private boolean shortPost;
     private final OnBackPressedCallback onBack=new OnBackPressedCallback(false){
         @Override public void handleOnBackPressed(){
             if(fullscreen!=null)exitVideo();
@@ -57,6 +59,7 @@ final class Browser {
 
     Browser(MainActivity a){
         this.a=a;
+        player=new PlayerCapture(a,this::scanNow);
         container=a.box(false);
         container.setFocusableInTouchMode(true);
         a.getOnBackPressedDispatcher().addCallback(a,onBack);
@@ -149,6 +152,7 @@ final class Browser {
     }
     void open(String value){
         String url=normalize(value);
+        shortPost=Links.tiktok(url)&&url.equals(Links.tiktokPlayer(url));
         if(url.isEmpty()){address.requestFocus();address.setText(value);address.setError("請輸入有效的 HTTP 或 HTTPS 網址");return;}
         if(clearing){a.app.toast("正在清除網站資料，請稍候");return;}
         cancelEdit();
@@ -196,7 +200,7 @@ final class Browser {
     }
     private void help(){
         new MaterialAlertDialogBuilder(a).setTitle("自動偵測媒體")
-            .setMessage("在網址列開啟網頁。需要登入時，請先核對網站和 HTTPS 連線。\n\n播放影片或捲動載入圖片後，點下方的數量勾選下載。支援一般影片、圖片與未加密的 HLS 點播。只有暫存網址、直播或受保護的影片可能無法下載。\n\n瀏覽使用系統網路，下載時可另選 Proxy。只下載你有權儲存的內容。")
+            .setMessage("在網址列開啟網頁。需要登入時，請先核對網站和 HTTPS 連線。\n\n先按播放，等畫面出現後再點下方的媒體數量。只顯示目前的播放器，切換影片時會替換舊項目。若顯示「儲存影片」，請留在網頁直到完成。支援一般影片、圖片與未加密的 HLS 點播。只有暫存網址、直播或受保護的影片可能無法下載。\n\n瀏覽使用系統網路，下載時可另選 Proxy。只下載你有權儲存的內容。")
             .setPositiveButton("知道了",null).show();
     }
     private void clear(){
@@ -229,7 +233,7 @@ final class Browser {
         if(live!=null)return;
         MediaPicker picker=new MediaPicker(a,null,"",1);
         live=picker;
-        picker.listen(()->{manual=true;scanNow();},()->{
+        picker.listen(player,()->{manual=true;scanNow();},()->{
             if(live==picker){live=null;manual=false;}
         });
         picker.show(snapshot);
@@ -237,6 +241,7 @@ final class Browser {
     }
 
     private void reset(String url){
+        player.reset();
         if(live!=null){live.close();live=null;}
         manual=false;scanning=false;
         main.removeCallbacks(scan);
@@ -278,6 +283,7 @@ final class Browser {
                     if(finder!=target)return;
                     scanning=false;
                     if(active&&web!=null&&current.equals(web.getUrl())){
+                        player.decorate(next);
                         snapshot=next;counts();
                         if(live!=null)live.update(next,manual);
                         manual=false;
@@ -300,6 +306,7 @@ final class Browser {
         settings.setBuiltInZoomControls(true);settings.setDisplayZoomControls(false);
         settings.setUseWideViewPort(true);settings.setLoadWithOverviewMode(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
+        player.install(web);
         final boolean early;
         if(WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)){
             WebViewCompat.addDocumentStartJavaScript(web,PlayerObserver.INSTALL,java.util.Collections.singleton("*"));
@@ -308,6 +315,12 @@ final class Browser {
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
                 String link=request.getUrl().toString();
+                if(shortPost&&request.isForMainFrame()){
+                    String playerUrl=Links.tiktokPlayer(link);
+                    if(!playerUrl.equals(link)){
+                        shortPost=false;view.loadUrl(playerUrl);return true;
+                    }
+                }
                 if(!WebSession.origin(link).isEmpty())return false;
                 if(request.isForMainFrame())a.app.toast("僅支援 HTTP 與 HTTPS 網頁");
                 return true;
@@ -333,6 +346,11 @@ final class Browser {
             }
             @Override public void onPageFinished(WebView view,String url){
                 if(view!=web || !url.equals(view.getUrl()))return;
+                if(shortPost){
+                    String playerUrl=Links.tiktokPlayer(url);
+                    shortPost=false;
+                    if(!playerUrl.equals(url)){view.loadUrl(playerUrl);return;}
+                }
                 if(!current.equals(url))reset(url);
                 if(!early)view.evaluateJavascript(PlayerObserver.INSTALL,null);
                 loading=false;ready=true;showControls();schedule();
@@ -362,14 +380,10 @@ final class Browser {
                 String accept=request.getRequestHeaders().get("Accept");
                 if(accept==null||accept.length()>256)accept="";
                 accept=accept.toLowerCase(Locale.ROOT);
-                MediaPage.Kind hint=accept.contains("mpegurl")?MediaPage.Kind.HLS:
-                    "image".equals(dest)||accept.startsWith("image/")?MediaPage.Kind.IMAGE:
-                    "video".equals(dest)||accept.startsWith("video/")?MediaPage.Kind.VIDEO:null;
-                String path=request.getUrl().getPath();
-                if(hint==null && (path==null||!path.contains(".")))return null;
+                if(!"image".equals(dest)&&!accept.startsWith("image/"))return null;
                 if(pending.incrementAndGet()>128){pending.decrementAndGet();return null;}
                 capture.execute(()->{
-                    try{if(finder==target)target.observe(url,hint);}
+                    try{if(finder==target)target.image(url);}
                     finally{pending.decrementAndGet();}
                 });
                 return null;
@@ -434,6 +448,7 @@ final class Browser {
         cancelEdit();destroy();home.setVisibility(View.VISIBLE);loading=false;reset("");
     }
     void destroy(){
+        player.destroy();
         if(live!=null){live.close();live=null;}
         exitVideo();main.removeCallbacks(scan);finder=null;snapshot=null;ready=false;
         if(web!=null){

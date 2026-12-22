@@ -80,6 +80,9 @@ final class Forms {
                 String route=proxy.isChecked()?config.optString("proxy"):"";
                 if(proxy.isChecked() && route.isEmpty()){app.toast("請先到設定填寫 Proxy");return;}
                 String normalized=u.getScheme().toLowerCase(Locale.ROOT)+u.toASCIIString().substring(u.getScheme().length());
+                if(Links.tiktok(normalized)&&!proxy.isChecked()){
+                    dlg.dismiss();a.browse(Links.tiktokPlayer(normalized));app.toast("在 TikTok 按播放，等畫面出現後點下方的影片");return;
+                }
                 new MediaPicker(a,dlg,route,(int)n.getValue()).start(normalized);
             }catch(IllegalArgumentException invalid){bad(url,"請貼上 HTTP 或 HTTPS 網址");}
         });
@@ -93,6 +96,9 @@ final class Forms {
         Runnable refresh=()->{
             String value=read(url).toLowerCase(Locale.ROOT);
             boolean sftp=value.startsWith("sftp:"),bt=value.startsWith("magnet:");
+            boolean post=Links.tiktok(Links.parse(read(url)))&&!cloud.isChecked()&&!proxy.isChecked();
+            parse.setText(post?"開啟播放器":"解析媒體");
+            if(dlg!=null)dlg.getButton(-1).setText(post?"前往播放":"開始下載");
             media.setVisibility(bt||sftp||value.startsWith("ftp:")||cloud.isChecked()?View.GONE:View.VISIBLE);
             browser.setVisibility(proxy.isChecked()?View.GONE:View.VISIBLE);
             if(dlg!=null && (sftp || value.startsWith("ftp:")))
@@ -117,6 +123,9 @@ final class Forms {
         });refresh.run();
         dlg=a.dialog("新增下載",f,"開始下載",()->{
             String input=read(url);
+            if(!cloud.isChecked()&&!proxy.isChecked()&&Links.tiktok(Links.parse(input))){
+                dlg.dismiss();a.browse(Links.tiktokPlayer(Links.parse(input)));app.toast("請播放這部影片，再點下方的影片");return;
+            }
             Item i=new Item();
             try{
                 URI u=Links.validate(input);

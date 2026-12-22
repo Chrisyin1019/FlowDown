@@ -49,6 +49,9 @@ final class MediaHttp implements Closeable {
         return open(origin,link,proxy,null,0,"");
     }
     static MediaHttp open(String origin,String link,String proxy,WebSession session,long offset,String validator) throws IOException {
+        return open(origin,link,proxy,session,offset,validator,false);
+    }
+    static MediaHttp open(String origin,String link,String proxy,WebSession session,long offset,String validator,boolean video) throws IOException {
         boolean trusted=session!=null && session.matches(origin);
         for(int hop=0;hop<7;hop++){
             if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
@@ -62,11 +65,14 @@ final class MediaHttp implements Closeable {
                 c.setInstanceFollowRedirects(false);c.setConnectTimeout(9000);c.setReadTimeout(12000);
                 c.setUseCaches(false);
                 c.setRequestProperty("User-Agent",session!=null?session.agent:
-                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Mobile Safari/537.36 FlowDown/1.4");
+                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Mobile Safari/537.36 FlowDown/1.5");
                 c.setRequestProperty("Accept-Encoding","identity");
                 if(session!=null){
                     trusted=trusted && session.matches(resolved);
                     if(trusted)session.attach(c,resolved);
+                    if(video&&offset==0)c.setRequestProperty("Range","bytes=0-");
+                    if(video && hop==0&&!trusted&&session.site.startsWith("https:")&&resolved.startsWith("https:"))
+                        c.setRequestProperty("Referer",session.site);
                     if(offset>0){
                         c.setRequestProperty("Range","bytes="+offset+"-");
                         c.setRequestProperty("If-Range",validator);
@@ -80,7 +86,7 @@ final class MediaHttp implements Closeable {
                 }
                 if(code==401||code==403)throw new Problem("網站拒絕存取，可能需要登入");
                 if(offset>0 && (code==200||code==416))throw new Playlist.Changed();
-                if(code!=(offset>0?206:200))throw new Problem("網站回應 HTTP "+code);
+                if(code!=(offset>0?206:200)&&!(video&&offset==0&&code==206))throw new Problem("網站回應 HTTP "+code);
                 MediaHttp result=new MediaHttp(c);
                 keep=true;return result;
             }finally{if(!keep)c.disconnect();}

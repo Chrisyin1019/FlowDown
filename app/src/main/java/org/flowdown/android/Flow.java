@@ -32,6 +32,8 @@ public final class Flow extends Application {
         connectivity=getSystemService(ConnectivityManager.class);
         loop.execute(()->{
             try {
+                File[] oldCaptures=getCacheDir().listFiles(f->f.getName().matches("player-[0-9a-f]{32}"));
+                if(oldCaptures!=null)for(File old:oldCaptures)Files.erase(old);
                 vault=new Vault(this);
                 settings=new JSONObject(vault.read("config","{}"));
                 JSONArray array=new JSONArray(vault.read("queue","[]"));

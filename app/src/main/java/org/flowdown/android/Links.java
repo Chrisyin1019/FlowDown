@@ -14,6 +14,21 @@ final class Links {
         Matcher m = SHARED.matcher(text);
         return m.find() ? m.group() : text.trim();
     }
+    static boolean tiktok(String input){
+        try{
+            URI u=validate(input);
+            String host=u.getHost().toLowerCase(Locale.ROOT),path=u.getPath();
+            if(!"https".equalsIgnoreCase(u.getScheme())||u.getPort()!=-1&&u.getPort()!=443)return false;
+            if(host.equals("vm.tiktok.com")||host.equals("vt.tiktok.com"))return path.length()>1;
+            return (host.equals("tiktok.com")||host.equals("www.tiktok.com")||host.equals("m.tiktok.com"))
+                && path.matches("/(?:@[^/]+/video/[0-9]+/?|t/[^/]+/?|v/[0-9]+(?:\\.html)?/?)");
+        }catch(Exception invalid){return false;}
+    }
+    static String tiktokPlayer(String url){
+        if(!tiktok(url))return url;
+        Matcher id=Pattern.compile("/(?:@[^/]+/video/|v/)([0-9]{1,24})(?:\\.html)?/?$").matcher(URI.create(url).getPath());
+        return id.matches()?"https://www.tiktok.com/player/v1/"+id.group(1):url;
+    }
     static URI validate(String url) {
         if (url.length()>8192 || url.matches("(?is).*%(?:0a|0d|00).*")) throw new IllegalArgumentException();
         URI u = URI.create(url);

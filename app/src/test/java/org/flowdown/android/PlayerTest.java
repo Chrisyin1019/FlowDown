@@ -8,55 +8,52 @@ import org.json.JSONArray;
 
 public class PlayerTest {
     private static final String SITE="https://example.org/";
-    private static String snapshot(String url,String status){
-        JSONArray row=new JSONArray().put(url).put(status);
-        return new JSONArray().put("").put(new JSONArray()).put(new JSONArray().put(row)).toString();
+    private static String snapshot(String url,int width)throws Exception{
+        return new JSONArray().put(new JSONArray()).put(new org.json.JSONObject()
+            .put("mode","url").put("url",url).put("width",width).put("height",720).put("area",12345)).toString();
     }
-    @Test public void onlyOnPlayback()throws Exception{
+    @Test public void noVideoUntilFramesAreVisible()throws Exception{
         MediaFinder f=new MediaFinder(SITE);
-        f.collect("[\"\",[],[],\"\"]");
+        JSONArray resources=new JSONArray();
+        for(int n=0;n<300;n++)resources.put(SITE+n+".m3u8");
+        f.collect(new JSONArray().put(resources).toString());
         assertTrue(f.copy().videos.isEmpty());
-        f.collect("""
-            ["https://example.org/watch", [["https://example.org/expired.mp4","v"]],
-             [["https://example.org/expired.mp4","x"],["https://example.org/stream","h"],
-              ["https://example.org/frame","i"]],"1280×720"]
-            """);
-        f.observe(SITE+"expired.mp4",null);
+        assertTrue(f.copy().images.isEmpty());
+        f.collect(snapshot(SITE+"player",0));assertTrue(f.copy().videos.isEmpty());
+        f.collect(snapshot(SITE+"player",1280));
         MediaPage p=f.copy();
-        assertEquals(2,p.videos.size());assertEquals(1,p.images.size());
-        assertEquals(SITE+"watch",p.videos.get(0).url);
+        assertEquals(1,p.videos.size());
+        assertEquals(SITE+"player",p.videos.get(0).url);
         assertEquals("1280×720",p.dimensions);
-        assertEquals(MediaPage.Kind.HLS,p.videos.get(1).kind);
-        assertTrue(p.loaded.contains(SITE+"stream"));
         assertTrue(new Item(p.videos.get(0).job(false,1).json()).video);
-        assertFalse(p.images.get(0).job(false,1).video);
-        f.collect(snapshot(SITE+"expired.mp4","v"));
-        assertEquals(3,f.copy().videos.size());
-        assertEquals(2,p.videos.size());
+        f.collect("[[]]");
+        assertTrue(f.copy().videos.isEmpty());
+        assertEquals(1,p.videos.size());
     }
-    @Test public void replaceExpiringLinkKeepQualityAndSelectionIdentity(){
+    @Test public void replacementOnlyKeepsSelectionForSamePlayer()throws Exception{
         MediaFinder f=new MediaFinder(SITE);
-        String old=SITE+"get?id=a&expires=100&token=old",next=SITE+"get?id=a&expires=200&token=new";
-        f.collect(snapshot(old,"v"));
-        f.collect(snapshot(SITE+"get?id=b&expires=100&token=old","v"));
-        MediaPage p=f.copy();
-        f.collect(snapshot(next,"v"));f.observe(old,MediaPage.Kind.VIDEO);
-        assertEquals(2,f.copy().videos.size());
-        assertFalse(f.copy().videos.contains(p.videos.get(0)));
-        assertTrue(f.copy().videos.contains(p.videos.get(1)));
-        assertEquals(next,f.copy().videos.get(1).url);
-        assertNotEquals(MediaFinder.key(SITE+"watch?token=a"),MediaFinder.key(SITE+"watch?token=b"));
+        f.collect(snapshot(SITE+"watch?sig=first",640));
+        MediaPage.Entry first=f.copy().videos.get(0);
+        f.collect(snapshot(SITE+"watch?sig=first",640));
+        assertSame(first,f.copy().videos.get(0));
+        f.collect(snapshot(SITE+"watch?sig=next",640));
+        assertEquals(1,f.copy().videos.size());
+        assertFalse(f.copy().videos.contains(first));
     }
-    @Test public void ignorePiecesAndPreferPlayingAtLimit(){
-        MediaFinder f=new MediaFinder(SITE);
-        for(int n=0;n<MediaPage.MAX;n++)f.observe(SITE+n+".mp4",null);
-        for(String file:new String[]{"init.mp4","chunk-01.mp4","segment001.mp4","part003.m4s","a.ts","a.mpd"})
-            f.collect(snapshot(SITE+file,"v"));
-        assertEquals(MediaPage.MAX,f.copy().videos.size());
-        f.observe(SITE+"real.mp4",null);
-        f.collect("[\""+SITE+"real.mp4\",[],[]]");
-        assertEquals(MediaPage.MAX,f.copy().videos.size());
-        assertEquals(SITE+"real.mp4",f.copy().videos.get(0).url);
+    @Test public void tiktokPostOnly(){
+        assertTrue(Links.tiktok(Links.parse("範例 https://www.tiktok.com/@sample/video/12345?share=1 分享")));
+        assertTrue(Links.tiktok("https://vt.tiktok.com/abc/"));
+        assertTrue(Links.tiktok("https://vm.tiktok.com/abc/"));
+        assertTrue(Links.tiktok("https://www.tiktok.com/t/abcd/"));
+        assertEquals("https://www.tiktok.com/player/v1/12345",Links.tiktokPlayer("https://www.tiktok.com/@sample/video/12345?share=1"));
+        assertEquals("https://vm.tiktok.com/abc/",Links.tiktokPlayer("https://vm.tiktok.com/abc/"));
+        assertFalse(Links.tiktok("https://tiktok.com.attacker.invalid/@example/video/123"));
+        assertFalse(Links.tiktok("https://www.tiktok.com/@sample"));
+        assertFalse(Links.tiktok("https://tiktok.com@example.org/@name/video/123"));
+    }
+    @Test public void buffersCanNeverBeEnqueuedAsUrls(){
+        MediaPage.Entry e=new MediaPage.Entry(MediaPage.Kind.VIDEO,SITE,"title",true);
+        assertThrows(IllegalStateException.class,()->e.job(false,1));
     }
     private String type(String s)throws Exception{
         byte[] b=s.getBytes(StandardCharsets.UTF_8);
@@ -79,15 +76,27 @@ public class PlayerTest {
         assertThrows(MediaHttp.Problem.class,
             ()->BrowserFile.download(temp.newFolder(),site+"/gallery","",watch,session,true));
     }
-    @Test public void failedRequestDropsCandidateUntilSuccessfulResponse(){
-        MediaFinder f=new MediaFinder(SITE);
-        String video=SITE+"stale.mp4";
-        f.observe(video,null);
-        f.failed(video);
-        f.observe(video,null);
-        assertTrue(f.copy().videos.isEmpty());
-        f.collect(snapshot(video,"v"));
-        assertTrue(f.copy().loaded.contains(video));
+    @Test public void noScriptOrLinkEnumeration()throws Exception{
+        MediaPage page=new MediaPage(SITE);
+        String junk="<a href='/ad.mp4'>ad</a><script>fetch('/background.m3u8')</script>";
+        page.parse(org.jsoup.Jsoup.parse(junk.repeat(300)));
+        assertTrue(page.videos.isEmpty());
+        page.parse(org.jsoup.Jsoup.parse("<video src='/first.mp4'></video><video src='/second.mp4'></video>"));
+        assertEquals(1,page.videos.size());
+        assertEquals(SITE+"first.mp4",page.videos.get(0).url);
+        assertNull(MediaPage.kind(SITE+"denied.m3u8","text/html"));
+    }
+    @Test public void mimeAloneDoesNotMakeAnHlsManifest()throws Exception{
+        String site=System.getenv("FLOW_FIXTURE");
+        org.junit.Assume.assumeNotNull(site);
+        WebSession session=new WebSession(site,"Test",url->null);
+        BrowserTest.Watch watch=new BrowserTest.Watch();watch.limit=Integer.MAX_VALUE;
+        java.io.File dir=temp.newFolder();
+        BrowserFile.download(dir,site+"/player","",watch,session,true);
+        assertEquals("player.mp4",watch.filename);
+        byte[] b=java.nio.file.Files.readAllBytes(new java.io.File(dir,"payload").toPath());
+        assertEquals("mp4",VideoFile.signature(b,b.length));
+        assertEquals(512,b.length);
     }
     @Test public void verifyContentOverExtension()throws Exception{
         assertEquals("mp4",type("\0\0\0\040ftypisom"));

@@ -25,26 +25,18 @@ public class BrowserTest {
         assertFalse(session.matches("https://example.org.other.test/"));
         assertTrue(session.matches("https://EXAMPLE.org:443/path?time=1"));
     }
-    @Test public void observedPlayback(){
+    @Test public void imagesDoNotBecomeVideoCandidates(){
         MediaFinder finder=new MediaFinder("https://example.org/feed");
-        finder.observe("https://example.org/auto.m3u8?quality=1",null);
-        finder.observe("https://example.org/part.ts",MediaPage.Kind.VIDEO);
-        finder.observe("https://example.org/init.mp4",null);
-        finder.collect("""
-            ["https://example.org/playing",[
-              ["https://example.org/playing","v"],["https://example.org/playing#t=1","v"],
-              ["https://example.org/avatar","i"],["https://example.org/a.m4s","v"],
-              ["blob:https://example.org/id","i"],["https://example.org/track",""]]]
-            """);
-        MediaPage snapshot=finder.copy();
-        assertEquals(1,snapshot.images.size());assertEquals(2,snapshot.videos.size());
-        assertEquals("https://example.org/playing",snapshot.videos.get(0).url);
-        assertEquals(MediaPage.Kind.HLS,snapshot.videos.get(1).kind);
-        finder.collect("null");finder.observe("https://example.org/photo.jpeg",null);
-        assertEquals(1,snapshot.images.size());assertEquals(2,finder.copy().images.size());
-        finder.observe("https://example.org/stream",MediaPage.Kind.VIDEO);
-        finder.observe("https://example.org/stream",MediaPage.Kind.HLS);
-        assertEquals(MediaPage.Kind.HLS,finder.copy().videos.get(2).kind);
+        finder.image("https://example.org/photo.jpeg");
+        finder.image("https://example.org/thumb");
+        finder.image("https://example.org/stale.m3u8");
+        finder.image("https://example.org/movie.mp4");
+        MediaPage before=finder.copy();
+        assertTrue(before.videos.isEmpty());assertEquals(2,before.images.size());
+        finder.failed("https://example.org/thumb");
+        finder.image("https://example.org/thumb");
+        assertEquals(1,finder.copy().images.size());
+        assertEquals(2,before.images.size());
     }
     @Test public void queueNeverStoresCookies()throws Exception{
         Item job=new Item();job.url="https://example.org/file";job.pageOrigin=WebSession.origin("https://example.org/path?query=1");
@@ -56,7 +48,8 @@ public class BrowserTest {
     }
     static final class Watch implements BrowserFile.Watch{
         int checks,limit=3;long downloaded;
-        public void headers(String name,long size,String validator,boolean ranges){}
+        String filename;
+        public void headers(String name,long size,String validator,boolean ranges){filename=name;}
         public boolean cancelled(){return ++checks>limit;}
         public void progress(int n,int total,long bytes,long rate){downloaded=bytes;}
     }

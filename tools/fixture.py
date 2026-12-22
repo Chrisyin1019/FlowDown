@@ -14,6 +14,11 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             return
         block = data
+        if path == 'player':
+            if self.headers.get('Range') != 'bytes=0-':
+                self.send_error(400)
+                return
+            block = b'\x00\x00\x00\x20ftypisom' + bytes(500)
         if path=='gallery':
             block=b'<video src="/vod.m3u8"></video><img src="/small-id">'
         elif path in ('vod.m3u8','untitled'):
@@ -42,6 +47,9 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         else:
             self.send_response(200)
         self.send_header('Content-Length',str(end-start+1))
+        if path == 'player':
+            # Deliberately wrong MIME. Only the response body can identify a playlist.
+            self.send_header('Content-Type','application/vnd.apple.mpegurl')
         if path=='untitled':
             self.send_header('Content-Type','text/plain')
         if path in ('small-id','plain-named'):

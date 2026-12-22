@@ -32,17 +32,20 @@ final class MediaPicker {
     private TabLayout tabs;
     private TextView feedback,cap;
     private Runnable rescan,closed;
+    private PlayerCapture player;
     private boolean userSwitched,interacted;
     private static final int PAGE=12;
     MediaPicker(MainActivity a,AlertDialog parent,String proxy,int connections){
         this.a=a;this.parent=parent;this.proxy=proxy;this.connections=connections;
     }
-    void listen(Runnable rescan,Runnable closed){this.rescan=rescan;this.closed=closed;}
+    void listen(PlayerCapture player,Runnable rescan,Runnable closed){
+        this.player=player;this.rescan=rescan;this.closed=closed;
+    }
     void close(){if(dialog!=null)dialog.dismiss();}
     void update(MediaPage next,boolean manual){
         if(dialog==null||!dialog.isShowing()||!page.origin.equals(next.origin))return;
         boolean videos=!page.videos.equals(next.videos)||!page.playing.equals(next.playing)
-            ||!page.loaded.equals(next.loaded)||!page.dimensions.equals(next.dimensions);
+            ||page.paused!=next.paused||!page.dimensions.equals(next.dimensions);
         boolean images=!page.images.equals(next.images);
         if(!manual&&!videos&&!images&&page.limited==next.limited)return;
         boolean firstVideo=page.videos.isEmpty()&&!next.videos.isEmpty();
@@ -104,7 +107,7 @@ final class MediaPicker {
     void show(MediaPage data){
         page=data;
         photos=page.videos.isEmpty()&&!page.images.isEmpty();
-        if(page.images.size()+page.videos.size()==1 && (rescan==null||!photos&&page.loaded.contains(page.videos.get(0).url)))
+        if(rescan==null?page.images.size()+page.videos.size()==1:page.videos.size()==1)
             selected.add(photos?page.images.get(0):page.videos.get(0));
         LinearLayout form=a.box(false);
         String site=parent==null?WebSession.origin(page.origin):"";
@@ -148,6 +151,11 @@ final class MediaPicker {
         form.addView(cap);cap.setVisibility(page.limited?View.VISIBLE:View.GONE);
         dialog=a.dialog("選擇下載項目",form,"下載",()->{
             if(selected.isEmpty())return;
+            for(MediaPage.Entry e:selected)if(e.buffered){
+                if(selected.size()!=1){a.app.toast("請單獨儲存播放器影片，圖片可另外下載");return;}
+                if(route.isChecked()){a.app.toast("影片已在瀏覽器內，請取消下載 Proxy 再儲存");return;}
+                submitted=true;dialog.dismiss();player.save(e);return;
+            }
             List<Item> batch=new ArrayList<>();
             for(MediaPage.Entry e:selected){
                 Item i=e.job(!proxy.isEmpty()||route.isChecked(),e.kind==MediaPage.Kind.HLS?1:connections);
@@ -166,10 +174,11 @@ final class MediaPicker {
     private List<MediaPage.Entry> group(){return photos?page.images:page.videos;}
     private void refresh(){
         List<MediaPage.Entry> group=group();
-        selectAll.setVisibility(group.isEmpty()?View.GONE:View.VISIBLE);
+        selectAll.setVisibility(group.size()<2?View.GONE:View.VISIBLE);
         selectAll.setText(selected.containsAll(group)?"取消全選":"全選"+(photos?"圖片":"影片"));
         status.setText(a.getString(R.string.media_selected,selected.size()));
         dialog.getButton(-1).setEnabled(!selected.isEmpty());
+        dialog.getButton(-1).setText(selected.size()==1&&selected.iterator().next().buffered?"儲存影片":"下載");
     }
     private void render(){render(false);}
     private void render(boolean keepScroll){
@@ -194,12 +203,12 @@ final class MediaPicker {
                 TextView name=a.text(e.title,16,R.color.ink,true);
                 name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);text.addView(name);a.gap(text,3);
                 boolean playing=e.url.equals(page.playing);
-                String state=playing?"播放中 · "+(page.dimensions.isEmpty()?"":page.dimensions+" · "):
-                    rescan==null?"":page.loaded.contains(e.url)?"已載入 · ":"待確認 · ";
-                TextView meta=a.text(state+(e.kind==MediaPage.Kind.HLS?"HLS · ":"")+e.host(),13,playing?R.color.green:R.color.muted,playing);
+                String state=playing?(page.paused?"已播放 · ":"播放中 · ")+page.dimensions+" · ":"";
+                TextView meta=a.text(state+e.host(),13,playing?R.color.green:R.color.muted,playing);
                 meta.setMaxLines(2);meta.setEllipsize(TextUtils.TruncateAt.END);text.addView(meta);
                 row.addView(text,a.flex());
                 row.addView(check(e,row),a.d(48),a.d(48));list.addView(row,-1,-2);
+                if(e.buffered)list.addView(a.text("直接儲存播放器中的內容。請保持網頁開啟，暫時不要拖動進度。",14,R.color.muted,false));
             }else{
                 if(i%2==0){
                     line=a.box(true);a.gap(list,6);list.addView(line,-1,-2);

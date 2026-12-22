@@ -24,10 +24,9 @@ public class MediaTest {
                 "<meta property='og:video' content='/stream.m3u8'><a href='/stream.m3u8#id'>link</a>"+
                 "<img src='data:image/png,abc'><style>.a{background:url(../cover.jpg)}</style>"+
                 "<script>let v=\"https:\\/\\/example.org\\/clip.webm\"</script>",base));
-        assertEquals(4,p.images.size());assertEquals(3,p.videos.size());
+        assertEquals(4,p.images.size());assertEquals(1,p.videos.size());
         assertEquals("https://example.org/media/v.mp4?token=1&b=4",p.videos.get(0).url);
-        assertEquals(MediaPage.Kind.HLS,p.videos.get(1).kind);
-        assertEquals("https://example.org/clip.webm",p.videos.get(2).url);
+        assertEquals(MediaPage.Kind.VIDEO,p.videos.get(0).kind);
     }
     @Test public void limits()throws Exception{
         MediaPage p=new MediaPage(base);

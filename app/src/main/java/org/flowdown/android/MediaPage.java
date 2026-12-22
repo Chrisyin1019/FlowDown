@@ -14,11 +14,17 @@ final class MediaPage {
     static final class Entry {
         final Kind kind;
         final String url,title;
+        final boolean buffered;
         Entry(Kind kind,String url,String title){
+            this(kind,url,title,false);
+        }
+        Entry(Kind kind,String url,String title,boolean buffered){
+            this.buffered=buffered;
             this.kind=kind;this.url=url;this.title=title.isEmpty()?Links.name(url):Links.clean(title);
         }
         String host(){return URI.create(url).getHost();}
         Item job(boolean proxy,int limit){
+            if(buffered)throw new IllegalStateException("Player transfer only");
             Item i=new Item();i.proxy=proxy;i.limit=limit;i.url=url;
             i.hls=kind==Kind.HLS;i.video=kind!=Kind.IMAGE;i.autoName=!i.hls;
             i.name=i.hls?Links.clean(title.replaceFirst("(?i)\\.m3u8$","")+".ts"):Links.name(url);
@@ -30,21 +36,21 @@ final class MediaPage {
     private final Set<String> seen=new HashSet<>();
     final String origin;
     String playing="";
-    final Set<String> loaded=new HashSet<>();
+    boolean paused;
     String dimensions="";
     String base;
     boolean limited;
     MediaPage(String url){origin=base=url;}
     private static final Pattern VIDEO=Pattern.compile("(?i)\\.(mp4|webm|m4v|mov|mkv|avi|3gp|ogv|flv|mpeg|mpg)$");
     private static final Pattern IMAGE=Pattern.compile("(?i)\\.(png|jpe?g|gif|webp|avif|heic|bmp|svg|jxl|tiff?)$");
-    private static final Pattern LITERAL=Pattern.compile("[\"']([^\"'<>\\s]{1,2048})[\"']");
     private static final Pattern CSS=Pattern.compile("(?i)url\\(\\s*['\"]?([^'\"()]+)['\"]?\\s*\\)");
     static Kind kind(String url,String mime){
         String path=URI.create(url).getPath();
-        if(path.toLowerCase(Locale.ROOT).endsWith(".m3u8") || mime.contains("mpegurl"))return Kind.HLS;
+        if(mime.contains("mpegurl"))return Kind.HLS;
         if(mime.startsWith("image/"))return Kind.IMAGE;
         if(mime.startsWith("video/"))return Kind.VIDEO;
-        if(mime.startsWith("text/html"))return null;
+        if(mime.startsWith("text/html") || mime.contains("json"))return null;
+        if(path.toLowerCase(Locale.ROOT).endsWith(".m3u8"))return Kind.HLS;
         if(VIDEO.matcher(path).find())return Kind.VIDEO;
         if(IMAGE.matcher(path).find())return Kind.IMAGE;
         return null;
@@ -55,7 +61,7 @@ final class MediaPage {
         if(url.isEmpty() || seen.contains(url))return;
         Kind k=kind(url,"");
         if(k==null || hint==Kind.HLS)k=hint;
-        if(k==null)return;
+        if(k==null||k!=Kind.IMAGE&&(!videos.isEmpty()||hint==Kind.IMAGE))return;
         List<Entry> out=k==Kind.IMAGE?images:videos;
         if(out.size()>=MAX){limited=true;return;}
         seen.add(url);
@@ -63,7 +69,7 @@ final class MediaPage {
     }
     boolean has(String url){return seen.contains(url);}
     void forget(String url){
-        seen.remove(url);loaded.remove(url);
+        seen.remove(url);
         videos.removeIf(e->e.url.equals(url));
         images.removeIf(e->e.url.equals(url));
     }
@@ -81,7 +87,7 @@ final class MediaPage {
     }
     private void css(String text){
         Matcher m=CSS.matcher(text);
-        while(m.find()&&images.size()<MAX)add(m.group(1),null,"");
+        while(m.find()&&images.size()<MAX)add(m.group(1),Kind.IMAGE,"");
     }
     void parse(Document doc) throws InterruptedIOException {
         Element b=doc.selectFirst("base[href]");
@@ -89,47 +95,44 @@ final class MediaPage {
             String candidate=MediaHttp.resolve(origin,b.attr("href"));
             if(!candidate.isEmpty())base=candidate;
         }
+        // A pasted page may have many recommendations. Take one declared player, never script literals.
+        Element video=doc.selectFirst("video[src],video[data-src],video[data-original],video > source[src]");
+        if(video!=null){
+            for(String key:new String[]{"src","data-src","data-original"}){
+                if(!video.attr(key).isBlank()){
+                    add(video.attr(key),Kind.VIDEO,video.attr("title"));break;
+                }
+            }
+        }else{
+            Element declared=doc.selectFirst("meta[property=og:video],meta[property=og:video:url],meta[name=twitter:player:stream]");
+            if(declared!=null)add(declared.attr("content"),Kind.VIDEO,"");
+        }
         for(Element e:doc.getAllElements()){
             if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
             if(e.hasAttr("style"))css(e.attr("style"));
             String tag=e.normalName();
             switch(tag){
-                case "img","source","video" -> {
-                    boolean image=tag.equals("img")||e.parent()!=null&&e.parent().normalName().equals("picture")
-                            ||e.attr("type").startsWith("image/");
-                    if(!image && tag.equals("source") && e.parent()!=null && e.parent().normalName().equals("audio"))continue;
-                    Kind k=image?Kind.IMAGE:e.attr("type").toLowerCase(Locale.ROOT).contains("mpegurl")?Kind.HLS:Kind.VIDEO;
+                case "img","source" -> {
+                    if(tag.equals("source") && (e.parent()==null||!e.parent().normalName().equals("picture")))continue;
                     for(String key:new String[]{"data-original","data-lazy-src","data-src","src"})
-                        add(e.attr(key),k,image?"":e.attr("title"));
+                        add(e.attr(key),Kind.IMAGE,"");
                     srcset(e.attr("srcset"));srcset(e.attr("data-srcset"));
-                    add(e.attr("poster"),Kind.IMAGE,"");
                 }
+                case "video" -> add(e.attr("poster"),Kind.IMAGE,"");
                 case "a","link" -> {
                     if(tag.equals("link") && e.attr("rel").toLowerCase(Locale.ROOT).contains("icon"))continue;
                     String as=e.attr("as");
-                    add(e.attr("href"),as.equals("image")?Kind.IMAGE:as.equals("video")?Kind.VIDEO:null,"");
+                    if(!as.equals("image") && !IMAGE.matcher(e.attr("href").split("[?#]",2)[0]).find())continue;
+                    add(e.attr("href"),Kind.IMAGE,"");
                 }
                 case "meta" -> {
                     String key=(e.attr("property")+e.attr("name")+e.attr("itemprop")).toLowerCase(Locale.ROOT);
                     if(key.matches("((og|twitter):image(:(url|secure_url|src))?|image|thumbnailurl)"))
                         add(e.attr("content"),Kind.IMAGE,"");
-                    if(key.matches("(og:video(:(url|secure_url))?|twitter:player:stream|contenturl)"))
-                        add(e.attr("content"),Kind.VIDEO,"");
                 }
                 case "style" -> css(e.data());
-                case "script" -> {
-                    // Read media-literal URLs, without executing page scripts.
-                    String script=e.data().replace("\\/","/").replace("\\u0026","&");
-                    Matcher m=LITERAL.matcher(script);
-                    while(m.find()){
-                        String ref=m.group(1);
-                        if(ref.indexOf('.')>0 && (ref.startsWith("/")||ref.startsWith("http")||
-                                ref.matches("(?i).+\\.(m3u8|mp4|webm|jpe?g|webp|png)(\\?.*)?")))
-                            add(ref,null,"");
-                    }
-                }
             }
-            if(images.size()>=MAX && videos.size()>=MAX){limited=true;break;}
+            if(images.size()>=MAX&&!videos.isEmpty()){limited=true;break;}
         }
     }
     static MediaPage scan(String url,String proxy)throws IOException{
@@ -140,10 +143,10 @@ final class MediaPage {
                 page.add(res.url,k,"");return page;
             }
             byte[] raw=res.read(MediaHttp.PAGE_LIMIT);
-            if(k==Kind.HLS || new String(raw,0,Math.min(raw.length,12),StandardCharsets.UTF_8).trim().startsWith("#EXTM3U")){
+            if(new String(raw,0,Math.min(raw.length,32),StandardCharsets.UTF_8).replace("\uFEFF","").trim().startsWith("#EXTM3U")){
                 Playlist list=Playlist.parse(res.url,raw);
                 if(list.variants.isEmpty())page.add(res.url,Kind.HLS,"");
-                for(Playlist.Variant v:list.variants)page.add(v.url,Kind.HLS,v.label);
+                else {Playlist.Variant v=list.variants.get(0);page.add(v.url,Kind.HLS,v.label);}
             }else{
                 page.parse(Jsoup.parse(new ByteArrayInputStream(raw),null,res.url));
             }

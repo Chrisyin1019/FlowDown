@@ -42,6 +42,7 @@ public final class MainActivity extends Ui {
     private List<Item> last;
     private String search="";
     private boolean resumed,started;
+    private String savingPlayer;
     private AlertDialog detail;
     private String focus;
     private TextView info;
@@ -56,6 +57,14 @@ public final class MainActivity extends Ui {
                 for(Item i:app.snapshot)if(i.work()){app.start();break;}
                 showTab();
                 handle(getIntent());
+            }
+            if(savingPlayer!=null){
+                if(tab!=0)savingPlayer=null;
+                else for(Item job:app.snapshot)if(job.id.equals(savingPlayer)&&!job.work()){
+                    savingPlayer=null;
+                    if(job.state==DONE)nav.setSelectedItemId(destinations[2]);
+                    break;
+                }
             }
             if(last!=app.snapshot && tab<3)render();
             handler.postDelayed(this,450);
@@ -152,6 +161,7 @@ public final class MainActivity extends Ui {
         if(value!=null)new Forms(this).add(Links.parse(value),false);
     }
     void submit(Item i){
+        if(i.staged&&i.video)savingPlayer=i.id;
         submitBatch(Collections.singletonList(i));
     }
     void submitBatch(List<Item> batch){
