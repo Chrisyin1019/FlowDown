@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/download/v1.3.0/FlowDown-1.3.0.apk"><strong>下載 APK　1.3.0</strong></a>
-  · <a href="../../releases/tag/v1.3.0">發布說明與校驗碼</a>
+  <a href="https://github.com/Chrisyin1019/FlowDown/releases/download/v1.3.0/FlowDown-1.3.0.apk"><strong>下載 APK　1.3.0</strong></a>
+  · <a href="https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.3.0">發布說明與校驗碼</a>
   · <a href="DEPLOY.md">自架離線代抓</a>
   · <a href="LICENSE">GPL-3.0-only</a>
 </p>
@@ -28,7 +28,7 @@
 
 支援 **Android 10 以上**，同一個 APK 包含 `arm64-v8a` 和 `x86_64`。介面採用繁體中文與 Material Design 3，支援深色模式及自適應圖示。只使用手機下載時，無需註冊或設定伺服器。
 
-1. 從 [GitHub Releases](../../releases/tag/v1.3.0) 下載 `FlowDown-1.3.0.apk`，在 Android 開啟安裝。已有相同簽章的舊版可直接覆蓋更新。
+1. 從 [GitHub Releases](https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.3.0) 下載 `FlowDown-1.3.0.apk`，在 Android 開啟安裝。已有相同簽章的舊版可直接覆蓋更新。
 2. 點 **下載 → ＋ 新增**，貼上連結。檔名可留空，按 **開始下載**。也可以從其他 App 選 **分享 → FlowDown**。
 3. 點任務右側的按鈕暫停或繼續。點檔名查看進度與續傳狀態，完成後到 **已完成** 開啟檔案。
 
