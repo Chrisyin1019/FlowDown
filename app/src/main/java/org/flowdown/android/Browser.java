@@ -30,6 +30,7 @@ final class Browser {
     private final EditText address;
     private final ImageView site,refresh,back,forward;
     private final MaterialButton media;
+    private final MaterialButton engine;
     private final ScrollView home;
     private final LinearProgressIndicator progress;
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -70,20 +71,20 @@ final class Browser {
         bar.addView(site,a.d(40),a.d(40));
         address=new EditText(a);
         address.setSingleLine();address.setBackground(null);a.pad(address,0,0);
-        address.setHint("輸入或貼上網址");address.setContentDescription("網址列");
+        address.setHint("搜尋或輸入網址");address.setContentDescription("搜尋或輸入網址");
         address.setTextColor(a.col(R.color.ink));address.setHintTextColor(a.col(R.color.muted));
         address.setTextSize(16);address.setSelectAllOnFocus(true);address.setSaveEnabled(false);
         address.setTextDirection(View.TEXT_DIRECTION_LTR);
-        address.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        address.setInputType(InputType.TYPE_CLASS_TEXT);
         address.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         address.setImeOptions(EditorInfo.IME_ACTION_GO|EditorInfo.IME_FLAG_NO_EXTRACT_UI|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         address.setOnEditorActionListener((v,id,event)->{
-            if(id!=EditorInfo.IME_ACTION_GO && (event==null||event.getKeyCode()!=KeyEvent.KEYCODE_ENTER))return false;
-            if(event==null||event.getAction()==KeyEvent.ACTION_DOWN)open(a.val(address));return true;
+            if(id!=EditorInfo.IME_ACTION_GO && id!=EditorInfo.IME_ACTION_SEARCH && (event==null||event.getKeyCode()!=KeyEvent.KEYCODE_ENTER))return false;
+            if(event==null||event.getAction()==KeyEvent.ACTION_DOWN)submit(a.val(address));return true;
         });
         bar.addView(address,a.flex());
-        refresh=a.action(R.drawable.ic_paste,"貼上網址",()->{
-            if(address.hasFocus()){open(a.val(address));return;}
+        refresh=a.action(R.drawable.ic_paste,"貼上並開啟",()->{
+            if(address.hasFocus()){submit(a.val(address));return;}
             if(web==null){paste();return;}
             if(loading){web.stopLoading();loading=false;showControls();}
             else web.reload();
@@ -107,7 +108,7 @@ final class Browser {
         LinearLayout welcome=a.box(false);welcome.setGravity(Gravity.CENTER);a.pad(welcome,22,18);
         ImageView art=new ImageView(a);art.setImageResource(R.drawable.browser_art);
         welcome.addView(art,a.d(226),a.d(160));a.gap(welcome,14);
-        TextView heading=a.text("瀏覽網頁，找出媒體",23,R.color.ink,true);
+        TextView heading=a.text("搜尋網頁，找出媒體",23,R.color.ink,true);
         heading.setGravity(Gravity.CENTER);welcome.addView(heading);a.gap(welcome,10);
         TextView hint=a.text("登入網站後播放影片或捲動頁面，\n再點下方的媒體數量選擇下載。",16,R.color.muted,false);
         hint.setGravity(Gravity.CENTER);hint.setLineSpacing(a.d(4),1);welcome.addView(hint);
@@ -115,6 +116,11 @@ final class Browser {
         var paste=a.button("貼上並開啟",R.drawable.ic_paste,this::paste);
         paste.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);paste.setTextSize(16);
         paste.setMinHeight(a.d(58));welcome.addView(paste,-2,-2);
+        engine=new MaterialButton(a,null,com.google.android.material.R.attr.borderlessButtonStyle);
+        engine.setAllCaps(false);engine.setTextColor(a.col(R.color.deep));engine.setMinHeight(a.d(48));
+        engine.setIconResource(R.drawable.ic_search);engine.setIconSize(a.d(20));
+        engine.setIconTint(android.content.res.ColorStateList.valueOf(a.col(R.color.deep)));
+        engine.setOnClickListener(v->new Forms(a).searchEngine());a.gap(welcome,6);welcome.addView(engine,-2,-2);
         home.addView(welcome);stage.addView(home,-1,-1);
         dock=a.box(true);a.pad(dock,12,6);
         back=a.action(R.drawable.ic_back,"上一頁",()->{if(web!=null&&web.canGoBack())web.goBack();});
@@ -133,8 +139,16 @@ final class Browser {
         ClipboardManager clipboard=a.getSystemService(ClipboardManager.class);
         ClipData data=clipboard.getPrimaryClip();
         CharSequence text=data==null||data.getItemCount()==0?null:data.getItemAt(0).getText();
-        if(text==null){a.app.toast("剪貼簿沒有網址");return;}
-        open(Links.parse(text.toString()));
+        if(text==null){a.app.toast("剪貼簿沒有文字");return;}
+        submit(Links.parse(text.toString()));
+    }
+    private void submit(String text){
+        String link=Search.resolve(text,a.app.settings.optInt("search"),a.app.settings.optString("searchUrl"));
+        if(link.isEmpty()){
+            if(!address.hasFocus()){address.requestFocus();address.setText(text);}
+            address.setError("請輸入關鍵字或有效的 HTTP、HTTPS 網址");return;
+        }
+        open(link);
     }
     private void cancelEdit(){
         container.requestFocus();
@@ -169,9 +183,10 @@ final class Browser {
             address.setText(label);address.setSelection(0);
         }
         boolean secure=current.startsWith("https:");
-        site.setImageResource(editing||current.isEmpty()?R.drawable.ic_globe:secure?R.drawable.ic_lock:R.drawable.ic_warning);
+        engine.setText(a.getString(R.string.search_engine,Search.name(a.app.settings.optInt("search"),a.app.settings.optString("searchUrl"))));
+        site.setImageResource(editing||current.isEmpty()?R.drawable.ic_search:secure?R.drawable.ic_lock:R.drawable.ic_warning);
         site.setColorFilter(a.col(!editing&&!secure&&!current.isEmpty()?R.color.red:R.color.muted));
-        site.setContentDescription(editing||current.isEmpty()?"輸入網址":secure?"HTTPS 網站資訊":"未加密的 HTTP 連線");
+        site.setContentDescription(editing||current.isEmpty()?"搜尋或輸入網址":secure?"HTTPS 網站資訊":"未加密的 HTTP 連線");
         refresh.setImageResource(editing?R.drawable.ic_back:web==null?R.drawable.ic_paste:loading?R.drawable.ic_close:R.drawable.ic_retry);
         refresh.setRotation(editing?180:0);
         refresh.setContentDescription(editing?"前往":web==null?"貼上網址":loading?"停止載入":"重新整理");
@@ -187,7 +202,8 @@ final class Browser {
     }
     private void menu(){
         new MaterialAlertDialogBuilder(a).setTitle("瀏覽器").setItems(
-            new String[]{"偵測說明","關閉網頁","清除網站資料","清除舊資源並重新偵測"},(dialog,which)->{
+            new String[]{"偵測說明","關閉網頁","清除網站資料","清除舊資源並重新偵測","搜尋引擎"},(dialog,which)->{
+                if(which==4)new Forms(a).searchEngine();
                 if(which==0)help();
                 if(which==1)closePage();
                 if(which==2)clear();
@@ -432,9 +448,9 @@ final class Browser {
     }
     void active(boolean on){
         onBack.setEnabled(on);
-        if(on==active)return;
+        if(on==active){if(on)showControls();return;}
         active=on;
-        if(on){if(web!=null)web.onResume();schedule();}
+        if(on){showControls();if(web!=null)web.onResume();schedule();}
         else{
             exitVideo();main.removeCallbacks(scan);
             if(address.hasFocus())cancelEdit();

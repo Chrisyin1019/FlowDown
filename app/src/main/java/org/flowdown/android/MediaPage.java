@@ -39,7 +39,7 @@ final class MediaPage {
     boolean paused;
     String dimensions="";
     String base;
-    boolean limited;
+    boolean limited,publicPost;
     MediaPage(String url){origin=base=url;}
     private static final Pattern VIDEO=Pattern.compile("(?i)\\.(mp4|webm|m4v|mov|mkv|avi|3gp|ogv|flv|mpeg|mpg)$");
     private static final Pattern IMAGE=Pattern.compile("(?i)\\.(png|jpe?g|gif|webp|avif|heic|bmp|svg|jxl|tiff?)$");

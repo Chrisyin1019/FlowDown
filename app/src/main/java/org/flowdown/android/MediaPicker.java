@@ -78,7 +78,8 @@ final class MediaPicker {
         wait.getButton(-2).setText("取消");
         Future<?> work=a.app.io.submit(()->{
             try{
-                MediaPage data=MediaPage.scan(url,proxy);
+                MediaPage data=Douyin.accepts(url)?Douyin.scan(url,proxy,a.app.settings.optString("douyinApi")):
+                    MediaPage.scan(url,proxy);
                 if(data.images.isEmpty()&&data.videos.isEmpty())
                     throw new MediaHttp.Problem("沒有找到可下載的影片或圖片。需要登入或播放時，請改用內建瀏覽器。");
                 a.runOnUiThread(()->{
@@ -160,7 +161,11 @@ final class MediaPicker {
             List<Item> batch=new ArrayList<>();
             for(MediaPage.Entry e:selected){
                 Item i=e.job(!proxy.isEmpty()||route.isChecked(),e.kind==MediaPage.Kind.IMAGE?1:connections);
-                i.pageOrigin=site;batch.add(i);
+                i.pageOrigin=site;
+                if(page.publicPost&&i.video){
+                    i.name=e.title;i.autoName=false;i.pageOrigin=WebSession.origin(page.origin);
+                }
+                batch.add(i);
             }
             submitted=true;dialog.dismiss();if(parent!=null)parent.dismiss();a.submitBatch(batch);
         });

@@ -25,6 +25,40 @@ import static org.flowdown.android.Item.State.*;
 
 public final class MainActivity extends Ui {
     Flow app;
+    AppUpdate updater;
+    private Uri installing;
+    private final ActivityResultLauncher<Intent> installAccess=registerForActivityResult(
+        new ActivityResultContracts.StartActivityForResult(),result->{
+            Uri file=installing;installing=null;
+            if(file==null)return;
+            if(canInstall())openInstaller(file);
+            else app.toast("未開啟安裝權限，APK 已保留在 Download/FlowDown");
+        });
+    private boolean canInstall(){
+        try{return getPackageManager().canRequestPackageInstalls();}
+        catch(SecurityException blocked){return false;}
+    }
+    private void openInstaller(Uri file){
+        try{
+            startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(file,Files.APK)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        }catch(RuntimeException e){app.toast("無法開啟安裝程式，請檢查檔案及裝置的安裝限制");}
+    }
+    void install(Uri file){
+        if(canInstall()){openInstaller(file);return;}
+        new MaterialAlertDialogBuilder(this).setTitle("允許安裝未知應用程式")
+            .setMessage("請在系統設定為 FlowDown 開啟「允許來自這個來源」。返回後會開啟安裝程式，由你確認安裝。\n\n請只安裝來源可信的 APK。取消後仍會保留檔案。")
+            .setNegativeButton("取消",null).setPositiveButton("前往設定",(d,w)->{
+                installing=file;
+                try{
+                    installAccess.launch(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:"+getPackageName())));
+                }catch(RuntimeException failed){
+                    try{installAccess.launch(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES));}
+                    catch(RuntimeException blocked){installing=null;app.toast("請到系統設定 → 特殊應用程式存取權 → 安裝未知應用程式 → FlowDown");}
+                }
+            }).show();
+    }
     private LinearLayout header,body,rows,root,summary,empty;
     private TextView rate,totalLabel;
     private ImageView pause;
@@ -67,6 +101,13 @@ public final class MainActivity extends Ui {
                 }
             }
             if(last!=app.snapshot && tab<3)render();
+            if(tab==0&&hasWindowFocus()&&!getPreferences(0).getBoolean("batteryHint",false)&&
+                    app.snapshot.stream().anyMatch(i->!i.cloud&&i.state==ACTIVE)){
+                getPreferences(0).edit().putBoolean("batteryHint",true).apply();
+                if(!Background.unrestricted(MainActivity.this))
+                    com.google.android.material.snackbar.Snackbar.make(root,"長時間下載可能受電池最佳化限制",8000)
+                        .setAnchorView(fab).setAction("查看設定",v->new Forms(MainActivity.this).background()).show();
+            }
             handler.postDelayed(this,450);
         }
     };
@@ -106,6 +147,7 @@ public final class MainActivity extends Ui {
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
         app=(Flow)getApplication();
+        if(state!=null && state.containsKey("installing"))installing=Uri.parse(state.getString("installing",""));
         WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
         root=box(false);root.setBackgroundColor(col(R.color.paper));
         header=box(true);root.addView(header,-1,-2);
@@ -145,10 +187,20 @@ public final class MainActivity extends Ui {
         if(state!=null){tab=state.getInt("tab");nav.setSelectedItemId(destinations[tab]);}
         showTab();
     }
-    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putInt("tab",tab);}
-    @Override protected void onResume(){super.onResume();app.visible=resumed=true;handler.post(update);if(browser!=null)browser.active(tab==WEB);}
+    @Override protected void onSaveInstanceState(Bundle state){
+        super.onSaveInstanceState(state);state.putInt("tab",tab);
+        if(installing!=null)state.putString("installing",installing.toString());
+    }
+    @Override protected void onResume(){
+        super.onResume();app.visible=resumed=true;handler.post(update);
+        if(browser!=null)browser.active(tab==WEB);
+        if(started&&tab==3)showTab();
+    }
     @Override protected void onPause(){app.visible=resumed=false;if(browser!=null)browser.active(false);handler.removeCallbacks(update);super.onPause();}
-    @Override protected void onDestroy(){if(browser!=null)browser.destroy();super.onDestroy();}
+    @Override protected void onDestroy(){
+        if(updater!=null)updater.stop();
+        if(browser!=null)browser.destroy();super.onDestroy();
+    }
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);if(started)handle(i);}
     private void handle(Intent intent){
         String value=null;
@@ -327,10 +379,14 @@ public final class MainActivity extends Ui {
         }
     }
     private boolean video(Item i){return i.mode==0&&(i.hls||i.video||VideoFile.named(i.name));}
+    private boolean apk(Item i){return i.mode==0&&i.name.toLowerCase(Locale.ROOT).endsWith(".apk");}
     void operate(Item i){
         if(i.state==DONE){
             try{
                 Uri uri=Uri.parse(i.uri);
+                if(apk(i)||Files.APK.equals(getContentResolver().getType(uri))){
+                    install(uri);return;
+                }
                 if(video(i)){
                     startActivity(new Intent(this,PlaybackActivity.class).setData(uri).putExtra("name",i.name));
                     return;
@@ -362,7 +418,8 @@ public final class MainActivity extends Ui {
         info=text("",16,R.color.ink,false);info.setLineSpacing(d(6),1);f.addView(info);gap(f,14);
         pieces=new Pieces();f.addView(pieces,-1,d(22));gap(f,12);
         updateInfo(i);
-        if(i.state==DONE&&video(i))f.addView(button("播放影片",R.drawable.ic_play,()->{detail.dismiss();operate(i);}));
+        if(i.state==DONE&&apk(i))f.addView(button("安裝 APK",R.drawable.ic_open,()->{detail.dismiss();operate(i);}));
+        else if(i.state==DONE&&video(i))f.addView(button("播放影片",R.drawable.ic_play,()->{detail.dismiss();operate(i);}));
         if(i.http() && !i.cloud && !i.streaming() && (i.state==PAUSED || i.state==RESTART || i.state==ERROR) && !i.staged){
             f.addView(button("更新下載連結",R.drawable.ic_paste,()->{detail.dismiss();new Forms(this).replace(i);}));
         }

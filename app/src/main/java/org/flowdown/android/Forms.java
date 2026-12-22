@@ -5,6 +5,7 @@ import android.content.*;
 import android.content.ClipboardManager;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.provider.Settings;
 import android.text.*;
 import android.view.*;
 import android.widget.*;
@@ -96,9 +97,11 @@ final class Forms {
         Runnable refresh=()->{
             String value=read(url).toLowerCase(Locale.ROOT);
             boolean sftp=value.startsWith("sftp:"),bt=value.startsWith("magnet:");
-            boolean post=Links.tiktok(Links.parse(read(url)))&&!cloud.isChecked()&&!proxy.isChecked();
-            parse.setText(post?"開啟播放器":"解析媒體");
-            if(dlg!=null)dlg.getButton(-1).setText(post?"前往播放":"開始下載");
+            String shared=Links.parse(read(url));
+            boolean post=Links.tiktok(shared)&&!cloud.isChecked()&&!proxy.isChecked();
+            boolean douyin=Douyin.accepts(shared)&&!cloud.isChecked();
+            parse.setText(post?"開啟播放器":douyin?"解析抖音":"解析媒體");
+            if(dlg!=null)dlg.getButton(-1).setText(post?"前往播放":douyin?"解析作品":"開始下載");
             media.setVisibility(bt||sftp||value.startsWith("ftp:")||cloud.isChecked()?View.GONE:View.VISIBLE);
             browser.setVisibility(proxy.isChecked()?View.GONE:View.VISIBLE);
             if(dlg!=null && (sftp || value.startsWith("ftp:")))
@@ -110,7 +113,8 @@ final class Forms {
             proxy.setEnabled(canProxy);
             if(!canProxy)proxy.setChecked(false);
             proxy.setText(cloud.isChecked()?"取回手機時使用 Proxy":"使用 Proxy");
-            hint.setText(bt?"BT 會直連節點，下載完成即停止做種。":sftp?"請使用含帳密的 SFTP 網址，並核對主機指紋。":
+            hint.setText(douyin?(config.optString("douyinApi").isEmpty()?"抖音分享連結 · 先解析這一篇，再選擇下載。":"抖音分享連結 · 解析時會傳給你設定的服務。"):
+                bt?"BT 會直連節點，下載完成即停止做種。":sftp?"請使用含帳密的 SFTP 網址，並核對主機指紋。":
                 cloud.isChecked()?"來源連結會傳給你設定的 VPS，完成後再取回。":
                 value.startsWith("ftp:")?"FTP 直接連線，帳密與內容未加密。":"HTTP、HTTPS、FTP、SFTP、磁力連結");
         };
@@ -123,6 +127,7 @@ final class Forms {
         });refresh.run();
         dlg=a.dialog("新增下載",f,"開始下載",()->{
             String input=read(url);
+            if(!cloud.isChecked()&&Douyin.accepts(Links.parse(input))){parse.performClick();return;}
             if(!cloud.isChecked()&&!proxy.isChecked()&&Links.tiktok(Links.parse(input))){
                 dlg.dismiss();a.browse(Links.tiktokPlayer(Links.parse(input)));app.toast("請播放這部影片，再點下方的影片");return;
             }
@@ -215,6 +220,69 @@ final class Forms {
         a.gap(f,6);TextView text=a.text(instructions,15,R.color.muted,false);
         text.setLineSpacing(a.d(4),1);f.addView(text);
     }
+    void searchEngine(){
+        LinearLayout f=a.box(false);
+        RadioGroup group=new RadioGroup(a);
+        int selected=Search.index(config.optInt("search"));
+        for(int i=0;i<Search.NAMES.length;i++){
+            var option=new com.google.android.material.radiobutton.MaterialRadioButton(a);
+            option.setId(View.generateViewId());option.setText(Search.NAMES[i]);
+            option.setMinHeight(a.d(48));option.setTextSize(16);option.setTextColor(a.col(R.color.ink));
+            option.setPadding(a.d(12),0,0,0);group.addView(option,-1,-2);
+        }
+        f.addView(group,-1,-2);
+        LinearLayout detail=a.box(false);f.addView(detail,-1,-2);
+        EditText field=a.input(detail,"搜尋網址",config.optString("searchUrl"),URL);
+        detail.addView(a.text("使用 HTTPS，以 {query} 代表關鍵字。例如 https://example.org/search?q={query}",14,R.color.muted,false));
+        group.setOnCheckedChangeListener((g,id)->detail.setVisibility(g.indexOfChild(g.findViewById(id))==Search.ENGINES.length?View.VISIBLE:View.GONE));
+        group.check(group.getChildAt(selected).getId());
+        dlg=a.dialog("搜尋引擎",f,"儲存",()->{
+            int i=group.indexOfChild(group.findViewById(group.getCheckedRadioButtonId()));
+            if(i==Search.ENGINES.length&&!Search.valid(read(field))){bad(field,"請輸入含一個 {query} 的 HTTPS 網址");return;}
+            save("search",i,"searchUrl",i==Search.ENGINES.length?read(field):config.optString("searchUrl"));
+        });
+    }
+    private void douyin(){
+        LinearLayout f=a.box(false);
+        f.addView(a.text("預設直接讀取抖音的公開分享頁。若有自架服務，可改用相容的 Hybrid API。",16,R.color.ink,false));
+        EditText field=a.input(f,"解析服務網址（選填）",config.optString("douyinApi"),URL);
+        a.gap(f,8);f.addView(a.text("填入完整 HTTPS 路徑，例如 https://example.org/api/hybrid/video_data。只會傳送作品連結，不含分享文案和瀏覽器 Cookie。留空即恢復本機解析。",14,R.color.muted,false));
+        dlg=a.dialog("抖音分享解析",f,"儲存",()->{
+            String endpoint=read(field);
+            if(!endpoint.isEmpty()&&!Douyin.validEndpoint(endpoint)){bad(field,"請填寫無參數的 HTTPS 網址");return;}
+            save("douyinApi",endpoint);
+        });
+    }
+    private void systemButton(LinearLayout f,String name,String action){
+        var button=new com.google.android.material.button.MaterialButton(a,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        button.setText(name);button.setAllCaps(false);button.setMinHeight(a.d(48));
+        button.setOnClickListener(v->{dlg.dismiss();Background.settings(a,action);});
+        a.gap(f,6);f.addView(button);
+    }
+    void background(){
+        LinearLayout f=a.box(false);
+        boolean unrestricted=Background.unrestricted(a),notices=Background.notifications(a);
+        f.addView(a.text(unrestricted?"已停用電池最佳化":"電池最佳化已開啟",17,R.color.ink,true));
+        a.gap(f,6);
+        f.addView(a.text(unrestricted?"長時間下載仍可能受系統或廠商的背景限制。":
+            "若鎖定螢幕後下載中斷，請在「所有應用程式」選擇 FlowDown，設為「不要最佳化」。部分手機請改到應用程式的電池用量選「不受限制」。這可能增加耗電。",15,R.color.muted,false));
+        systemButton(f,"電池最佳化設定",Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+        guide(f,"下載通知"+(notices?"已開啟":"已關閉"),notices?"通知會顯示進度和速度，也能直接暫停下載。":"請允許通知，並開啟「傳輸進度」類別。");
+        systemButton(f,"通知設定",Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+        if(android.os.Build.VERSION.SDK_INT>=36){
+            a.gap(f,16);
+            MaterialSwitch live=new MaterialSwitch(a);
+            live.setText("即時更新");live.setTextSize(16);live.setTextColor(a.col(R.color.ink));live.setMinHeight(a.d(48));
+            live.setChecked(config.optBoolean("liveUpdates",true));f.addView(live,-1,-2);
+            f.addView(a.text(Background.live(a)?"下載時在狀態列顯示進度。實際顯示方式由系統決定。":
+                "系統尚未允許即時更新。開啟通知後，可在系統設定中允許顯示。",15,R.color.muted,false));
+            systemButton(f,"系統即時更新設定",Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS);
+            dlg=a.dialog("背景下載與通知",f,"儲存",()->save("liveUpdates",live.isChecked()));
+        }else{
+            a.gap(f,12);f.addView(a.text("Android 16 以上另支援即時更新。",14,R.color.muted,false));
+            dlg=a.dialog("背景下載與通知",f,null,null);
+        }
+    }
     void preferences(LinearLayout f){
         setting(f,"下載佇列","同時 "+config.optInt("parallel",3)+" 筆，每檔最多 "+config.optInt("split",8)+" 線",R.drawable.ic_download,()->{
             LinearLayout form=a.box(false);
@@ -222,7 +290,12 @@ final class Forms {
             Slider split=slider(form,"每檔連線上限",config.optInt("split",8),16);
             dlg=a.dialog("下載佇列",form,"儲存",()->save("parallel",(int)parallel.getValue(),"split",(int)split.getValue()));
         });
+        setting(f,"背景下載與通知",(Background.unrestricted(a)?"已停用最佳化":"電池最佳化開啟中")+" · "+
+            (!Background.notifications(a)?"未開啟通知":config.optBoolean("liveUpdates",true)&&Background.live(a)?"即時更新":"進度通知"),
+            R.drawable.ic_battery,this::background);
         setting(f,"瀏覽器整合",browserEnabled()?"已開啟 · 查看 Firefox 設定方式":"已關閉 · 仍可分享連結",R.drawable.ic_browser,this::browser);
+        setting(f,"搜尋引擎",Search.name(config.optInt("search"),config.optString("searchUrl")),R.drawable.ic_search,this::searchEngine);
+        setting(f,"抖音分享解析",config.optString("douyinApi").isEmpty()?"本機解析公開作品":"使用自訂解析服務",R.drawable.ic_play,this::douyin);
         setting(f,"Proxy",config.optString("proxy").isEmpty()?"尚未設定":"已設定，新增時可勾選",R.drawable.ic_settings,()->{
             LinearLayout form=a.box(false);
             EditText field=a.input(form,"HTTP Proxy",config.optString("proxy"),URL);
@@ -237,6 +310,7 @@ final class Forms {
             try{a.startActivity(new Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS));}
             catch(Exception e){app.toast("請在檔案管理器開啟下載資料夾");}
         });
+        setting(f,"檢查更新","目前版本 "+BuildConfig.VERSION_NAME+" · GitHub Releases",R.drawable.ic_retry,()->new AppUpdate(a).check());
         setting(f,"關於 FlowDown",BuildConfig.VERSION_NAME+"　GPL-3.0",R.drawable.ic_done,()->{
             LinearLayout form=a.box(false);
             form.addView(a.text("FlowDown "+BuildConfig.VERSION_NAME+"\nGPL-3.0-only\n\n下載核心採用 aria2 1.37.0 與 Rust。\n\n下載中的檔案暫存在本機。若網站不支援續傳，請確認後再從頭下載。VPS 任務和檔案需在遠端自行清理。",16,R.color.ink,false));

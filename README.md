@@ -10,45 +10,59 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Chrisyin1019/FlowDown/releases/download/v1.6.0/FlowDown-1.6.0.apk"><strong>下載 APK　1.6.0</strong></a>
-  · <a href="https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.6.0">發布說明與校驗碼</a>
+  <a href="https://github.com/Chrisyin1019/FlowDown/releases/download/v1.7.0/FlowDown-1.7.0.apk"><strong>下載 APK　1.7.0</strong></a>
+  · <a href="https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.7.0">發布說明與校驗碼</a>
   · <a href="DEPLOY.md">自架離線代抓</a>
   · <a href="LICENSE">GPL-3.0-only</a>
 </p>
 
 <p align="center">
   <img src="docs/screenshots/downloads.png" width="30%" alt="下載佇列中的檔名、進度、速度與暫停按鈕">
-  <img src="docs/screenshots/browser.png" width="30%" alt="內建瀏覽器的網址列、貼上按鈕及媒體數量">
+  <img src="docs/screenshots/browser.png" width="30%" alt="瀏覽器的網址與搜尋欄、搜尋引擎選擇及媒體數量">
   <img src="docs/screenshots/media.png" width="30%" alt="播放器顯示目前一部影片、解析度和儲存按鈕">
 </p>
 
-<p align="center"><sub>實際介面，媒體清單為 1.6.0，使用本機測試內容　·　<a href="docs/screenshots/dark.png">查看窄螢幕深色模式</a></sub></p>
+<p align="center"><sub>實際介面，媒體清單使用本機測試內容　·　<a href="docs/screenshots/dark.png">查看窄螢幕深色模式</a></sub></p>
 
 ## 安裝與第一筆下載
 
 支援 **Android 10 以上**，同一個 APK 包含 `arm64-v8a` 和 `x86_64`。介面採用繁體中文與 Material Design 3，支援深色模式及自適應圖示。只使用手機下載時，無需註冊或設定伺服器。
 
-1. 從 [GitHub Releases](https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.6.0) 下載 `FlowDown-1.6.0.apk`，在 Android 開啟安裝。已有相同簽章的舊版可直接覆蓋更新。
+1. 從 [GitHub Releases](https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.7.0) 下載 `FlowDown-1.7.0.apk`，在 Android 開啟安裝。已有相同簽章的舊版可直接覆蓋更新。
 2. 點 **下載 → ＋ 新增**，貼上連結。檔名可留空，按 **開始下載**。也可以從其他 App 選 **分享 → FlowDown**。
 3. 點任務右側的按鈕暫停或繼續。點檔名查看進度與續傳狀態，完成後到 **已完成** 開啟檔案。
 
 成品存入 `Download/FlowDown`。移除完成紀錄會保留檔案。下載期間會使用 App 私有暫存，匯出大型檔案時請預留一份成品的額外空間。
 
+### 下載通知與背景執行
+
+第一次新增任務時，請允許通知。下拉通知欄可查看百分比、大小、速度，或點 **全部暫停**。同時下載的一般檔案依總位元組計算，HLS 依已完成的分段計算。混合兩種任務或無法得知總量時，通知顯示動態進度條、已傳輸大小與速度。
+
+打開 **設定 → 背景下載與通知** 可檢查權限。Android 16 以上可以切換 **即時更新**，只在手機正在下載時請求顯示。狀態列是否顯示即時進度取決於系統、機型與使用者設定，沒有獲准時仍可查看一般進度通知。
+
+如果鎖屏後經常中斷，點 **電池最佳化設定**，在所有應用程式中選 FlowDown，改為「不要最佳化」或「不受限制」。這可能增加耗電，系統仍可限制背景執行時間。請保留續傳暫存檔。
+
+### 更新與開啟 APK
+
+在 **設定 → 檢查更新** 查詢 GitHub 最新正式版，確認版本、大小與更新說明後再下載。查詢和下載都可取消。FlowDown 會核對 APK 大小、GitHub 提供的 SHA-256、套件名稱、版本及簽章，通過才會儲存並提供安裝按鈕。這些核對僅適用於內建更新。
+
+一般 APK 請在 **已完成** 點右側的開啟按鈕，或點檔名選 **安裝 APK**。第一次安裝會引導到 Android 的「安裝未知應用程式」。確認信任檔案後，為 FlowDown 開啟「允許來自這個來源」，返回後再由系統詢問是否安裝。取消不會刪除已下載的檔案。
+
 <details>
-<summary>核對 1.6.0 安裝檔</summary>
+<summary>核對 1.7.0 安裝檔</summary>
 
 將發行頁的 APK 和 `SHA256SUMS` 放在同一個目錄，執行以下指令。
 
 ```sh
 sha256sum -c SHA256SUMS
-apksigner verify --print-certs FlowDown-1.6.0.apk
+apksigner verify --print-certs FlowDown-1.7.0.apk
 ```
 
 | 核對項目 | 預期值 |
 | --- | --- |
 | 套件名稱 | `org.flowdown.android` |
-| APK 大小 | 9,587,775 bytes |
-| APK SHA-256 | `9ffe931ca2dfe152b5b92332191ddb88bf276f398c99d0ce1f5a9f27f79421d9` |
+| APK 大小 | 9,629,127 bytes |
+| APK SHA-256 | `16f3127e46d4d0379a3b91ca8f3d6e4b98c1758d2c9f2f760bef04d452549c36` |
 | 簽章憑證 SHA-256 | `6dec3ec92ee4433463e07382f21b9d2a748b13f5affd7205b2cf88d9dec19afb` |
 
 </details>
@@ -59,10 +73,19 @@ apksigner verify --print-certs FlowDown-1.6.0.apk
 | --- | --- | --- |
 | 檔案直連 | **新增 → 開始下載** | HTTP(S) 每檔可設 1 到 16 線。網站不支援分段時改用單線。 |
 | 公開網頁 | **新增 → 解析媒體** | 讀取 HTML，只保留主要播放器或網頁指定的一部影片，也支援圖片。 |
+| 抖音分享文案、短網址或單篇連結 | **新增 → 解析作品** | 貼上整段文字即可，只解析該作品可公開下載的影片或圖片。 |
 | TikTok 影片 | **分享 → FlowDown → 前往播放** | 單篇連結開啟官方播放器。短網址先經網站轉址。 |
 | 需要登入或播放才出現的內容 | **瀏覽器** | 網頁可執行 JavaScript。播放或捲動後，點下方媒體數量開啟選取清單。 |
 | 磁力連結、種子或 Metalink | **新增** | 貼上 Magnet，或點 **開啟種子或 Metalink** 選取本機檔案。 |
 | 手機即將離線 | **離線** | 先把任務交給自己的 aria2 伺服器，之後回到手機取檔。 |
+
+### 搜尋與抖音分享
+
+瀏覽器的網址列可直接輸入關鍵字。點首頁的搜尋引擎名稱，或進入 **設定 → 搜尋引擎**，可選 Google、Bing、DuckDuckGo、Yahoo 奇摩、百度，或自訂含一個 `{query}` 的 HTTPS 網址。只有按下前往或選擇貼上並開啟後，才會向搜尋引擎送出關鍵字。
+
+從抖音選 **分享 → FlowDown**，或把整段文案貼到 **新增**，按 **解析作品**。預設由手機跟隨公開分享連結，從該頁的作品資料取出標題、影片或圖集。請核對結果後再選 **下載**。不抓推薦清單，不改寫浮水印連結。過期、非公開、限制下載、需要驗證或網站結構改變時，解析可能失敗。
+
+可選用自架的 [Hybrid API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)。在 **設定 → 抖音分享解析** 填入完整 HTTPS 端點，例如 `https://example.org/api/hybrid/video_data`。服務須支援 GET 參數 `url`、`minimal=false`，在 `data` 或 `data.aweme_detail` 回傳原始作品欄位。只傳送去除查詢參數的作品連結，不附帶文案或 WebView Cookie。請只設定信任的服務，留空即回到本機解析。
 
 ### 只儲存正在看的影片
 
@@ -171,6 +194,8 @@ bash tools/test-local.sh
 ```
 
 正式版輸出至 `app/build/outputs/apk/release/`。自行發布需使用自己的簽章金鑰。不同簽章的 APK 無法直接覆蓋官方版。
+
+自行發行時請修改 [AndroidManifest.xml](app/src/main/AndroidManifest.xml) 的 `org.flowdown.android.UPDATE_REPOSITORY`，值為 GitHub 的 `owner/repo`。建立正式 Release，標籤採 `vX.Y.Z`，上傳相同簽章的 `FlowDown-X.Y.Z.apk`，並遞增 `versionCode`。更新檢查只讀取公開資訊，不需要 GitHub Token。
 
 ### 程式碼導覽
 

@@ -109,7 +109,7 @@ final class Links {
             try {
                 c.setInstanceFollowRedirects(false);
                 c.setConnectTimeout(10000); c.setReadTimeout(12000);
-                c.setRequestProperty("User-Agent","FlowDown/1.1");
+                c.setRequestProperty("User-Agent","FlowDown/"+BuildConfig.VERSION_NAME);
                 c.setRequestProperty("Accept-Encoding","identity");
                 c.setRequestProperty("Range","bytes="+start+"-"+end);
                 if (!old.isEmpty()) c.setRequestProperty("If-Range",old);

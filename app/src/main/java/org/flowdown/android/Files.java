@@ -11,6 +11,7 @@ import java.util.*;
 import javax.net.ssl.*;
 
 final class Files {
+    static final String APK="application/vnd.android.package-archive";
     static File roots(Context context) throws Exception {
         TrustManagerFactory factory=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
         factory.init((java.security.KeyStore)null);
@@ -58,7 +59,7 @@ final class Files {
                 if(!f.isFile() || !f.getCanonicalPath().startsWith(root.getCanonicalPath()+"/"))throw new IOException();
                 String name=videoName!=null?videoName:i.mode==0?i.name:Links.clean(f.getName());
                 String ext=name.substring(name.lastIndexOf('.')+1).toLowerCase(Locale.ROOT);
-                String type=MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+                String type=ext.equals("apk")?APK:MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
                 if(videoName!=null && ext.equals("ts")){
                     // Some MediaStore providers interpret .ts as text and append another suffix.
                     type="video/mp2t";
