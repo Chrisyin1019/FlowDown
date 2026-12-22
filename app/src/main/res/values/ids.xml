@@ -1,0 +1,7 @@
+<resources>
+    <item name="nav_local" type="id"/>
+    <item name="nav_browser" type="id"/>
+    <item name="nav_remote" type="id"/>
+    <item name="nav_files" type="id"/>
+    <item name="nav_settings" type="id"/>
+</resources>

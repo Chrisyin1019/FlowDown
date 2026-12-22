@@ -1,0 +1,16 @@
+<resources>
+    <bool name="light">true</bool>
+    <color name="paper">#F8FAFF</color>
+    <color name="ink">#13233C</color>
+    <color name="muted">#52617A</color>
+    <color name="blue">#1655CC</color>
+    <color name="onblue">#FFFFFF</color>
+    <color name="sky">#DCE8FF</color>
+    <color name="deep">#0A3687</color>
+    <color name="sheet">#EFF3FC</color>
+    <color name="nav">#E9F0FC</color>
+    <color name="green">#006D62</color>
+    <color name="red">#B3261E</color>
+    <color name="line">#D9E2F2</color>
+    <color name="icon_blue">#1453CA</color>
+</resources>

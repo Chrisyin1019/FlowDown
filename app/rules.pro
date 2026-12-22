@@ -1,0 +1,2 @@
+-keep class org.flowdown.android.Engine { *; }
+-keep enum org.flowdown.android.Item$State { *; }

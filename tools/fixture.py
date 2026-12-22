@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Loopback-only deterministic HTTP fixture. No external traffic."""
+import hashlib, http.server, pathlib, re, sys, time, urllib.parse
+
+data = hashlib.shake_256(b'flowdown-test').digest(24 * 1024 * 1024)
+base = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
+
+class Fixture(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        path = urllib.parse.urlparse(self.path).path[1:]
+        if path == 'move':
+            self.send_response(302)
+            self.send_header('Location', '/plain-named')
+            self.end_headers()
+            return
+        block = data
+        if path=='gallery':
+            block=b'<video src="/vod.m3u8"></video><img src="/small-id">'
+        elif path=='vod.m3u8':
+            block=b'#EXTM3U\n#EXTINF:1,\n1.ts\n#EXTINF:1,\n2.ts\n#EXT-X-ENDLIST\n'
+        elif path in ('1.ts','2.ts'):
+            block=bytes([0x47,int(path[0])])+bytes(186)
+        if re.fullmatch(r'[0-9a-f]{32}\.bin',path) and base:
+            block = (base/path).read_bytes()
+        if path.startswith('small') or path=='plain-named':
+            block = data[:524288]
+        start, end = 0, len(block)-1
+        value = self.headers.get('Range', '')
+        print(time.time(), self.path, value, self.headers.get('If-Range',''), flush=True)
+        if value and not path.startswith('plain'):
+            m = re.fullmatch('bytes=(\\d+)-(\\d*)', value)
+            if not m:
+                self.send_error(416)
+                return
+            start=int(m[1])
+            if m[2]:end=min(end,int(m[2]))
+            if start>end:
+                self.send_error(416)
+                return
+            self.send_response(206)
+            self.send_header('Content-Range',f'bytes {start}-{end}/{len(block)}')
+        else:
+            self.send_response(200)
+        self.send_header('Content-Length',str(end-start+1))
+        if path in ('small-id','plain-named'):
+            self.send_header('Content-Type','application/octet-stream')
+            self.send_header('Content-Disposition',"attachment; filename=old.zip; filename*=UTF-8''%E6%B8%AC%E8%A9%A6+1.zip")
+        if path=='small-mime':
+            self.send_header('Content-Type','application/zip')
+        self.send_header('ETag','"fixture2"' if path.startswith('changed') else '"fixture1"')
+        self.end_headers()
+        try:
+            for n in range(start,end+1,16384):
+                self.wfile.write(block[n:min(end+1,n+16384)])
+                if path.startswith(('slow','plain')):time.sleep(.09 if path.startswith('slow') else .006)
+        except (BrokenPipeError,ConnectionResetError):pass
+
+print("expected", hashlib.sha256(data).hexdigest(), hashlib.sha256(data[:524288]).hexdigest(),flush=True)
+http.server.ThreadingHTTPServer(('127.0.0.1',int(sys.argv[1])),Fixture).serve_forever()
+

@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.flowdown.android;
+
+import org.json.JSONObject;
+import java.util.*;
+
+final class Item implements Cloneable {
+    enum State { QUEUED, PROBING, ACTIVE, WAITING, PAUSED, RESTART, ERROR, SAVING, DONE, REMOTE, READY }
+    String id=key(), url="", name="", tag="", pin="", uri="", reason="", rpc="", base="", remoteId=key();
+    State state=State.QUEUED;
+    boolean proxy, cloud, submitted, ranged, staged, autoName, hls;
+    String pageOrigin="";
+    boolean streaming(){return hls || !pageOrigin.isEmpty();}
+    int segment, segments;
+    int limit=8, mode, count, map, attempts;
+    long done, total, speed, next, saved;
+    transient long[] gids;
+    transient boolean busy, stopping;
+    transient volatile int generation;
+    static String key(){ return UUID.randomUUID().toString().replace("-",""); }
+    boolean http(){return url.startsWith("http:") || url.startsWith("https:");}
+    boolean runnable(){return state==State.QUEUED || state==State.WAITING || state==State.PROBING || state==State.ACTIVE;}
+    boolean work(){return runnable() || state==State.SAVING || gids!=null || busy;}
+    int tab(){return state==State.DONE?2:cloud?1:0;}
+    Item copy(){ try{return (Item)clone();}catch(Exception e){throw new AssertionError(e);} }
+    void set(State s,String message){
+        state=s; reason=message;
+        if(s!=State.ACTIVE && s!=State.REMOTE){speed=0;count=0;}
+    }
+    void clear() {
+        total=done=next=speed=0;
+        segment=segments=map=attempts=count=0; tag=""; ranged=staged=false;
+        set(State.QUEUED,"");
+    }
+    JSONObject json() throws Exception {
+        return new JSONObject().put("id",id).put("url",url).put("name",name).put("tag",tag).put("pin",pin)
+            .put("uri",uri).put("reason",reason).put("rpc",rpc).put("base",base).put("remoteId",remoteId)
+            .put("state",state.name()).put("proxy",proxy).put("cloud",cloud).put("submitted",submitted)
+            .put("ranged",ranged).put("staged",staged).put("autoName",autoName).put("limit",limit).put("mode",mode)
+            .put("hls",hls).put("segment",segment).put("segments",segments).put("pageOrigin",pageOrigin)
+            .put("done",done).put("total",total).put("map",map);
+    }
+    Item(){}
+    Item(JSONObject o) throws Exception {
+        id=o.getString("id"); name=o.getString("name"); url=o.getString("url"); tag=o.optString("tag");
+        pin=o.optString("pin"); uri=o.optString("uri"); reason=o.optString("reason");
+        rpc=o.optString("rpc"); base=o.optString("base"); remoteId=o.getString("remoteId");
+        state=State.valueOf(o.getString("state")); proxy=o.optBoolean("proxy"); cloud=o.optBoolean("cloud");
+        submitted=o.optBoolean("submitted"); ranged=o.optBoolean("ranged"); staged=o.optBoolean("staged");
+        // Older queues don't distinguish typed names from suggestions. Preserve them.
+        autoName=o.optBoolean("autoName",false);
+        hls=o.optBoolean("hls");segment=o.optInt("segment");segments=o.optInt("segments");
+        if(!cloud && http())pageOrigin=o.optString("pageOrigin");
+        limit=o.getInt("limit"); mode=o.getInt("mode"); done=o.getLong("done"); total=o.getLong("total"); map=o.optInt("map");
+        if(runnable() || state==State.SAVING) set(State.QUEUED,"等待恢復");
+    }
+}
+

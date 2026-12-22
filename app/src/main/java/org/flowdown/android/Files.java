@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.flowdown.android;
+
+import android.content.*;
+import android.net.Uri;
+import android.provider.MediaStore;
+import android.webkit.MimeTypeMap;
+import android.util.Base64;
+import java.io.*;
+import java.util.*;
+import javax.net.ssl.*;
+
+final class Files {
+    static File roots(Context context) throws Exception {
+        TrustManagerFactory factory=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        factory.init((java.security.KeyStore)null);
+        File ca=new File(context.getFilesDir(),"system.pem");
+        try(PrintStream out=new PrintStream(ca,"US-ASCII")){
+            for(TrustManager m:factory.getTrustManagers()) if(m instanceof X509TrustManager)
+                for(java.security.cert.X509Certificate cert:((X509TrustManager)m).getAcceptedIssuers()){
+                    out.println("-----BEGIN CERTIFICATE-----");
+                    out.print(Base64.encodeToString(cert.getEncoded(),Base64.DEFAULT));
+                    out.println("-----END CERTIFICATE-----");
+                }
+            if(out.checkError())throw new IOException();
+        }
+        return ca;
+    }
+    static File dir(Context c,Item i){return new File(c.getFilesDir(),"work/"+i.id);}
+    static File meta(Context c,Item i){return new File(c.getFilesDir(),i.id+".meta");}
+    static void erase(File f) {
+        File[] children=f.listFiles();
+        if(children!=null)for(File child:children) erase(child);
+        f.delete();
+    }
+    static void collect(File dir,List<File> output){
+        File[] children=dir.listFiles();
+        if(children==null)return;
+        for(File f:children){
+            if(f.isDirectory())collect(f,output);
+            else if(!f.getName().endsWith(".aria2")) output.add(f);
+        }
+    }
+    static final class Export {
+        final String uri,name;
+        Export(Uri uri,String name){this.uri=uri.toString();this.name=name;}
+    }
+    static Export export(Context c,Item i) throws IOException {
+        File root=dir(c,i);
+        ArrayList<File> data=new ArrayList<>();
+        if(i.mode==0)data.add(new File(root,"payload")); else collect(root,data);
+        if(data.isEmpty())throw new IOException();
+        ContentResolver cr=c.getContentResolver();
+        ArrayList<Uri> rows=new ArrayList<>();
+        try {
+            for(File f:data) {
+                if(!f.isFile() || !f.getCanonicalPath().startsWith(root.getCanonicalPath()+"/"))throw new IOException();
+                String name=i.mode==0?i.name:Links.clean(f.getName());
+                String ext=name.substring(name.lastIndexOf('.')+1).toLowerCase(Locale.ROOT);
+                String type=MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+                ContentValues values=new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME,name);
+                values.put(MediaStore.MediaColumns.MIME_TYPE,type==null?"application/octet-stream":type);
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH,"Download/FlowDown/"+(data.size()>1?i.name+"/":""));
+                values.put(MediaStore.MediaColumns.IS_PENDING,1);
+                Uri uri=cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
+                if(uri==null)throw new IOException();
+                rows.add(uri);
+                try(InputStream in=new FileInputStream(f); OutputStream out=cr.openOutputStream(uri,"w")){
+                    if(out==null)throw new IOException();
+                    byte[] buffer=new byte[262144];
+                    for(int n;(n=in.read(buffer))!=-1;)out.write(buffer,0,n);
+                }
+            }
+            ContentValues done=new ContentValues();
+            done.put(MediaStore.MediaColumns.IS_PENDING,0);
+            for(Uri u:rows)if(cr.update(u,done,null,null)!=1)throw new IOException();
+            // MediaStore assigns a unique display name when an earlier copy exists.
+            Uri first=rows.get(0);
+            String saved=i.name;
+            if(i.mode==0){
+                try(var cursor=cr.query(first,new String[]{MediaStore.MediaColumns.DISPLAY_NAME},null,null,null)){
+                    if(cursor!=null && cursor.moveToFirst() && !cursor.isNull(0))saved=cursor.getString(0);
+                }catch(RuntimeException ignored){/* The file is already published. */}
+            }
+            return new Export(first,saved);
+        }catch(Exception problem){
+            for(Uri u:rows)try{cr.delete(u,null,null);}catch(Exception ignored){}
+            throw new IOException(problem);
+        }
+    }
+}
+

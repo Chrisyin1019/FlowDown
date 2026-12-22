@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="198dp" android:height="140dp" android:viewportWidth="232" android:viewportHeight="164">
+    <path android:fillColor="@color/sky" android:pathData="M17,96C12,47 72,18 123,22C182,25 225,57 213,98C201,136 157,150 93,145C48,142 20,126 17,96Z"/>
+    <group android:pivotX="93" android:pivotY="80" android:rotation="-16">
+        <path android:fillColor="#467DEA" android:pathData="M33,80a60,60 0,1 0,120 0a60,60 0,1 0,-120 0"/>
+        <path android:strokeColor="#95C8FF" android:strokeWidth="3.5" android:pathData="M93,21C55,38 55,122 93,139C131,122 131,38 93,21 M93,21V139M34,80H152 M44,46Q93,60 142,46M44,114Q93,100 142,114"/>
+    </group>
+    <path android:fillColor="#143F9E" android:pathData="M85,52H175Q187,52 187,64V117Q187,129 175,129H85Q73,129 73,117V64Q73,52 85,52"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M88,45H178Q190,45 190,57V110Q190,122 178,122H88Q76,122 76,110V57Q76,45 88,45"/>
+    <path android:fillColor="#1957CE" android:pathData="M119,64Q119,60 123,62L148,76Q152,78 148,81L123,95Q119,97 119,93Z"/>
+    <path android:strokeColor="#B9D0FF" android:strokeWidth="5" android:strokeLineCap="round" android:pathData="M89,108H177"/>
+    <path android:strokeColor="#2067F6" android:strokeWidth="5" android:strokeLineCap="round" android:pathData="M89,108H129"/>
+    <path android:fillColor="#2067F6" android:pathData="M124,108a5,5 0,1 0,10 0a5,5 0,1 0,-10 0"/>
+    <path android:fillColor="#48DCBD" android:pathData="M156,121a24,24 0,1 0,48 0a24,24 0,1 0,-48 0"/>
+    <path android:strokeColor="#083769" android:strokeWidth="4.5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M180,109V132M170,122L180,132L190,122"/>
+    <path android:strokeColor="@color/blue" android:strokeLineCap="round" android:strokeWidth="3" android:pathData="M31,29V43M24,36H38M175,15V29M168,22H182"/>
+    <path android:fillColor="#25AD93" android:pathData="M35,129a4,4 0,1 0,8 0a4,4 0,1 0,-8 0 M203,51a3,3 0,1 0,6 0a3,3 0,1 0,-6 0"/>
+</vector>

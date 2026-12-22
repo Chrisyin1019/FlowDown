@@ -1,0 +1,22 @@
+<resources>
+    <style name="Theme.Flow" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/blue</item>
+        <item name="colorOnPrimary">@color/onblue</item>
+        <item name="colorPrimaryContainer">@color/sky</item>
+        <item name="colorOnPrimaryContainer">@color/deep</item>
+        <item name="colorSecondaryContainer">@color/sky</item>
+        <item name="colorOnSecondaryContainer">@color/deep</item>
+        <item name="android:colorBackground">@color/paper</item>
+        <item name="colorSurface">@color/paper</item>
+        <item name="colorOnSurface">@color/ink</item>
+        <item name="colorOnSurfaceVariant">@color/muted</item>
+        <item name="colorSurfaceContainerHigh">@color/sheet</item>
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">@bool/light</item>
+        <item name="android:windowLightNavigationBar">@bool/light</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+    </style>
+</resources>
