@@ -86,7 +86,10 @@ final class MediaPicker {
         wait.getButton(-2).setText("取消");
         Future<?> work=a.app.io.submit(()->{
             try{
-                MediaPage data=douyin?Douyin.scan(url,proxy,a.app.settings.optString("douyinApi")):
+                MediaPage data=douyin?Douyin.scan(url,proxy,a.app.settings.optString("douyinApi"),
+                    ()->a.runOnUiThread(()->{
+                        if(wait.isShowing())info.setText("正在從抖音行動端比對原作品…");
+                    })):
                     MediaPage.scan(url,proxy);
                 if(data.images.isEmpty()&&data.videos.isEmpty())
                     throw new MediaHttp.Problem("沒有找到可下載的影片或圖片。需要登入或播放時，請改用內建瀏覽器。");

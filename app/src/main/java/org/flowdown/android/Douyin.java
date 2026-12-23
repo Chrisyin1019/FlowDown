@@ -96,23 +96,96 @@ final class Douyin {
             return request.load();
         }
     }
+    interface FeedCall { String get(String url,String proxy)throws IOException; }
+    private static final String[] FEED_HOSTS={"api5-normal-c-hl.amemv.com","aweme.snssdk.com"};
+
+    // A feed may contain only recommendations even on HTTP 200. Never follow pagination or
+    // inspect media from a different post, even if it is the only entry in the response.
+    private static MediaPage feedPage(String link,String body)throws MediaHttp.Problem,JSONException{
+        JSONObject response=new JSONObject(body);
+        if(response.optInt("status_code",-1)!=0)throw new MediaHttp.Problem("行動端未提供結果");
+        JSONArray items=response.getJSONArray("aweme_list");
+        String expected=id(link);
+        for(int i=0;i<items.length();i++){
+            JSONObject item=items.optJSONObject(i);
+            if(item==null||!expected.equals(item.optString("aweme_id",""))||flag(item,"is_ads"))continue;
+            try{return fromItem(link,item);}
+            catch(Unavailable missing){
+                if(missing.post.isEmpty())throw missing;
+            }
+        }
+        return null;
+    }
+    private static void checkCancelled()throws InterruptedIOException{
+        if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+    }
+    static MediaPage withFeed(PageCall share,String proxy,FeedCall feed,Runnable progress)throws IOException{
+        MediaPage still=null;
+        String post;
+        try{
+            MediaPage page=readShare(share);
+            if(!page.videos.isEmpty()||page.cover==null||!page.origin.contains("/video/"))return page;
+            still=page;
+            post=postUrl(page.origin);
+            if(post.isEmpty())return page;
+        }catch(Unavailable missing){
+            if(!missing.post.contains("/video/"))throw missing;
+            post=missing.post;
+        }
+        String link=clean(post),key=id(link);
+        if(key.isEmpty())throw unavailable("");
+        checkCancelled();
+        progress.run();
+        boolean responded=false;
+        for(String host:FEED_HOSTS){
+            checkCancelled();
+            try{
+                String body=feed.get("https://"+host+"/aweme/v1/feed/?aweme_id="+key+"&aid=1128",proxy);
+                checkCancelled();
+                MediaPage match=feedPage(link,body);
+                responded=true;
+                if(match==null)continue;
+                if(match.videos.isEmpty()&&match.cover!=null){
+                    if(still==null)still=match;
+                    continue;
+                }
+                if(still!=null&&match.cover==null&&!match.videos.isEmpty()&&!match.has(still.cover.url)){
+                    match.cover=still.cover;
+                    match.images.add(match.cover);
+                }
+                return match;
+            }catch(Unavailable restricted){throw restricted;}
+            catch(MediaHttp.Problem|javax.net.ssl.SSLException stop){break;}
+            catch(InterruptedIOException e){if(!(e instanceof SocketTimeoutException))throw e;}
+            catch(JSONException|IOException ignored){ /* One alternate host for a broken response. */ }
+        }
+        checkCancelled();
+        if(still!=null)return still;
+        throw new Unavailable("未取得原作品",responded?
+            "分享頁與行動端都沒有提供這篇作品的可用媒體。其他推薦作品已略過。":
+            "分享頁沒有提供媒體，這次也無法從行動端確認原作品。請稍後重試。",post);
+    }
     static MediaPage scan(String input,String proxy,String endpoint)throws IOException{
+        return scan(input,proxy,endpoint,()->{});
+    }
+    static MediaPage scan(String input,String proxy,String endpoint,Runnable progress)throws IOException{
         String link=clean(input);
         if(link.isEmpty())throw unavailable("");
         boolean api=!endpoint.isEmpty();
         if(api&&!validEndpoint(endpoint))throw new MediaHttp.Problem("請檢查抖音解析服務的 HTTPS 網址");
         try{
-            if(!api)return readShare(()->fetch(link,link,proxy,false));
+            if(!api)return withFeed(()->fetch(link,link,proxy,false),proxy,MediaHttp::feed,progress);
             String post=postUrl(link);
             String request=endpoint+"?url="+URLEncoder.encode(post.isEmpty()?link:post,"UTF-8")+"&minimal=false";
             return fetch(request,link,proxy,true);
         }catch(MediaHttp.Problem known){throw known;}
+        catch(InterruptedIOException e){checkCancelled();throw new MediaHttp.Problem("讀取作品逾時或中斷，請稍後重試");}
         catch(IOException e){throw new MediaHttp.Problem(api?"解析服務沒有回應，請檢查設定":"讀取分享頁失敗，請檢查網路或稍後重試");}
     }
     private static MediaPage fetch(String request,String link,String proxy,boolean api)throws IOException{
         try(MediaHttp r=MediaHttp.open(request,request,proxy)){
             String actual=api?link:clean(r.url);
-            if(actual.isEmpty())throw unavailable(link);
+            if(actual.isEmpty())throw unavailable("");
             if(!id(link).isEmpty()&&!id(link).equals(id(actual)))throw mismatch();
             String body=new String(r.read(MediaHttp.PAGE_LIMIT),StandardCharsets.UTF_8);
             return parse(actual,body,api);
@@ -210,14 +283,21 @@ final class Douyin {
         };
         return Links.withSuffix(Links.clean(title)," - 封面"+ext);
     }
+    private static boolean flag(JSONObject obj,String name){
+        return obj.optBoolean(name)||obj.optInt(name,0)!=0;
+    }
+    private static boolean deniesDownload(JSONObject obj){
+        return obj!=null&&(flag(obj,"prevent_download")||!obj.optBoolean("allow_download",true)||
+            obj.optInt("allow_download",1)==0);
+    }
     private static MediaPage fromItem(String link,JSONObject item)throws MediaHttp.Problem{
         String expected=id(link),actual=itemId(item);
         if(!actual.matches("\\d{5,24}"))throw unavailable(link);
         if(!expected.isEmpty()&&!expected.equals(actual))throw mismatch();
         JSONObject control=item.optJSONObject("video_control"),status=item.optJSONObject("status");
-        if(item.optBoolean("prevent_download")||!item.optBoolean("allow_download",true)||
-            control!=null&&(!control.optBoolean("allow_download",true)||control.optBoolean("prevent_download"))||
-            status!=null&&(status.optBoolean("is_delete")||status.optBoolean("is_prohibited")||status.optInt("private_status")!=0))
+        if(deniesDownload(item)||deniesDownload(control)||deniesDownload(status)||
+            status!=null&&(flag(status,"is_delete")||flag(status,"is_prohibited")||
+                flag(status,"is_private")||flag(status,"private_status")))
             throw new Unavailable("作品不開放下載","抖音標示這篇作品不允許公開下載。請向分享者確認作品權限。");
         MediaPage page=new MediaPage(link);page.publicPost=true;
         JSONObject author=item.optJSONObject("author");

@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Chrisyin1019/FlowDown/releases/download/v1.7.2/FlowDown-1.7.2.apk"><strong>下載 APK　1.7.2</strong></a>
-  · <a href="https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.7.2">發布說明與校驗碼</a>
+  <a href="https://github.com/Chrisyin1019/FlowDown/releases/download/v1.7.3/FlowDown-1.7.3.apk"><strong>下載 APK　1.7.3</strong></a>
+  · <a href="https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.7.3">發布說明與校驗碼</a>
   · <a href="DEPLOY.md">自架離線代抓</a>
   · <a href="LICENSE">GPL-3.0-only</a>
 </p>
@@ -28,7 +28,7 @@
 
 支援 **Android 10 以上**，同一個 APK 包含 `arm64-v8a` 和 `x86_64`。介面採用繁體中文與 Material Design 3，支援深色模式及自適應圖示。只使用手機下載時，無需註冊或設定伺服器。
 
-1. 從 [GitHub Releases](https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.7.2) 下載 `FlowDown-1.7.2.apk`，在 Android 開啟安裝。已有相同簽章的舊版可直接覆蓋更新。
+1. 從 [GitHub Releases](https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.7.3) 下載 `FlowDown-1.7.3.apk`，在 Android 開啟安裝。已有相同簽章的舊版可直接覆蓋更新。
 2. 點 **下載 → ＋ 新增**，貼上連結。檔名可留空，按 **開始下載**。也可以從其他 App 選 **分享 → FlowDown**。
 3. 點任務右側的按鈕暫停或繼續。點檔名查看進度與續傳狀態，完成後到 **已完成** 開啟檔案。
 
@@ -49,20 +49,20 @@
 一般 APK 請在 **已完成** 點右側的開啟按鈕，或點檔名選 **安裝 APK**。第一次安裝會引導到 Android 的「安裝未知應用程式」。確認信任檔案後，為 FlowDown 開啟「允許來自這個來源」，返回後再由系統詢問是否安裝。取消不會刪除已下載的檔案。
 
 <details>
-<summary>核對 1.7.2 安裝檔</summary>
+<summary>核對 1.7.3 安裝檔</summary>
 
 將發行頁的 APK 和 `SHA256SUMS` 放在同一個目錄，執行以下指令。
 
 ```sh
 sha256sum -c SHA256SUMS
-apksigner verify --print-certs FlowDown-1.7.2.apk
+apksigner verify --print-certs FlowDown-1.7.3.apk
 ```
 
 | 核對項目 | 預期值 |
 | --- | --- |
 | 套件名稱 | `org.flowdown.android` |
 | APK 大小 | 9,637,319 bytes |
-| APK SHA-256 | `b3edad37ccf4890e74114b7006d3725b1b10820e5f062019ff39469301384a43` |
+| APK SHA-256 | `ff05a797c96cd091fb6f925052960f4b2e8ad218ed85e8ac81282e62f4961e90` |
 | 簽章憑證 SHA-256 | `6dec3ec92ee4433463e07382f21b9d2a748b13f5affd7205b2cf88d9dec19afb` |
 
 </details>
@@ -83,13 +83,17 @@ apksigner verify --print-certs FlowDown-1.7.2.apk
 
 瀏覽器的網址列可直接輸入關鍵字。點首頁的搜尋引擎名稱，或進入 **設定 → 搜尋引擎**，可選 Google、Bing、DuckDuckGo、Yahoo 奇摩、百度，或自訂含一個 `{query}` 的 HTTPS 網址。只有按下前往或選擇貼上並開啟後，才會向搜尋引擎送出關鍵字。
 
-從抖音選 **分享 → FlowDown**，或把整段文案貼到 **新增**，按 **解析作品**。預設由手機跟隨公開分享連結，核對作品 ID 後取出標題、影片或圖集。請核對結果後再選 **下載**。不抓推薦清單，不改寫浮水印連結。
+從抖音選 **分享 → FlowDown**，或把整段文案貼到 **新增**，按 **解析作品**。手機會先讀取公開分享頁，核對作品 ID 後取出標題、影片或圖集。請核對結果後再選 **下載**。FlowDown 不會改寫浮水印連結。
+
+**行動端備援**　如果已確認是單篇影片，但分享頁缺少影片，FlowDown 會自動向抖音的行動端 Feed 查詢，最多查詢兩個端點，每個端點只查一次。查詢只帶作品 ID 和固定的應用程式代號，沿用選取的 Proxy，不附帶分享文案或瀏覽器 Cookie。解析期間可按 **取消**。
+
+行動端可能只回傳推薦內容。FlowDown 只接受 ID 相符的原作品，不會翻頁、下載推薦影片或把它們的封面列入清單。分享頁已有影片、連結無法確認、作品明確禁止下載，或已設定自架解析服務時，都不會啟用備援。
 
 **儲存抖音封面**　作品有提供靜態封面時，「選擇下載項目」會顯示封面縮圖。影片預設勾選，勾選 **封面** 可一起下載。只想存圖時，取消勾選 **影片** 即可。若分享頁只提供封面，畫面會標明沒有取得影片。
 
 封面會另外存到 `Download/FlowDown/`，檔名如 `作品名 - 封面.webp`。副檔名依實際圖片格式決定。同一張封面的不同下載網址只顯示一筆。內建瀏覽器開啟抖音單篇作品時，也會查看目前播放器提供的封面。若網站沒有提供封面，就不顯示此選項。
 
-**在抖音看得到，為什麼解析不到？** 抖音 App、分享頁和網頁播放器可能提供不同的內容。看到「分享頁未提供媒體」時，可以這樣試。
+**在抖音看得到，為什麼解析不到？** 抖音 App、行動端 Feed、分享頁和網頁播放器可能提供不同的內容。看到「未取得原作品」或「分享頁未提供媒體」時，可以這樣試。
 
 1. 按 **重新解析**，或按 **返回** 保留連結。手機直讀分享頁時，遇到逾時或連線中斷會自動重試一次。
 2. 若已辨識出作品且未勾選 Proxy，按 **開啟作品頁**。內建瀏覽器使用系統網路。確認是原作品，按播放，等畫面出現後點下方的 **影片**。

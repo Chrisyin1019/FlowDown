@@ -244,7 +244,7 @@ final class Forms {
     }
     private void douyin(){
         LinearLayout f=a.box(false);
-        f.addView(a.text("預設直接讀取抖音的公開分享頁。若有自架服務，可改用相容的 Hybrid API。",16,R.color.ink,false));
+        f.addView(a.text("預設先讀取抖音公開分享頁。若缺少影片，會用作品 ID 查詢抖音行動端。填入自架的 Hybrid API 後，只使用該服務。",16,R.color.ink,false));
         EditText field=a.input(f,"解析服務網址（選填）",config.optString("douyinApi"),URL);
         a.gap(f,8);f.addView(a.text("填入完整 HTTPS 路徑，例如 https://example.org/api/hybrid/video_data。只會傳送作品連結，不含分享文案和瀏覽器 Cookie。留空即恢復本機解析。",14,R.color.muted,false));
         dlg=a.dialog("抖音分享解析",f,"儲存",()->{

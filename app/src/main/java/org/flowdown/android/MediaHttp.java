@@ -95,6 +95,22 @@ final class MediaHttp implements Closeable {
         }
         throw new Problem("網頁轉址次數過多");
     }
+    // The mobile feed is a single anonymous JSON request. Never forward its query to a redirect.
+    static String feed(String url,String proxy)throws IOException{
+        HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection(Links.proxy(proxy));
+        try{
+            c.setInstanceFollowRedirects(false);
+            c.setUseCaches(false);
+            c.setConnectTimeout(4000);c.setReadTimeout(4000);
+            c.setRequestProperty("User-Agent","FlowDown/"+BuildConfig.VERSION_NAME+" (Android)");
+            c.setRequestProperty("Accept","application/json");
+            c.setRequestProperty("Accept-Encoding","identity");
+            int code=c.getResponseCode();
+            if(code>=500)throw new IOException("HTTP "+code);
+            if(code!=200)throw new Problem("抖音行動端未接受請求");
+            return new String(new MediaHttp(c).read(PAGE_LIMIT),java.nio.charset.StandardCharsets.UTF_8);
+        }finally{c.disconnect();}
+    }
     byte[] read(int bound) throws IOException {
         long length=connection.getContentLengthLong();
         if(length>bound)throw new Problem("內容太大，無法解析");

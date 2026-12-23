@@ -49,6 +49,87 @@ public class FeatureTest {
         return "<script>window._ROUTER_DATA={\"loaderData\":{\"video_(id)/page\":{\"itemId\":\""+id+
             "\",\"videoInfoRes\":{\"status_code\":0,\"filter_list\":["+filters+"],\"item_list\":["+items+"]}}}};</script>";
     }
+    private static String feed(String items){
+        return "{\"status_code\":0,\"aweme_list\":["+items+"]}";
+    }
+    private static MediaPage missingVideo()throws IOException{
+        return Douyin.parse(POST,sharePage("123456","{\"aweme_id\":\"123456\"}",""),false);
+    }
+    @Test public void feedOnlyReturnsOriginalAndUsesSelectedProxy()throws Exception{
+        String other=ITEM.replace("123456","654321").replace("Clouds","Unrelated");
+        String match=withCover("\"cover\":{\"url_list\":[\""+STILL+"\"]}");
+        int[] count={0,0};
+        MediaPage page=Douyin.withFeed(FeatureTest::missingVideo,"http://proxy.example.org:8080",(url,proxy)->{
+            assertEquals("http://proxy.example.org:8080",proxy);
+            String host=count[0]++==0?"api5-normal-c-hl.amemv.com":"aweme.snssdk.com";
+            assertEquals("https://"+host+"/aweme/v1/feed/?aweme_id=123456&aid=1128",url);
+            return count[0]==1?feed(other):feed(other+","+match);
+        },()->count[1]++);
+        assertArrayEquals(new int[]{2,1},count);
+        assertEquals(POST,page.origin);assertTrue(page.publicPost);
+        assertEquals(1,page.videos.size());assertTrue(page.videos.get(0).title.contains("Clouds"));
+        assertEquals(STILL,page.cover.url);assertEquals(1,page.images.size());
+    }
+    @Test public void feedCannotReplaceAnUnresolvedOrRestrictedShare()throws Exception{
+        Douyin.FeedCall no=(url,proxy)->{throw new AssertionError("Unexpected feed request");};
+        Runnable progress=()->fail("Unexpected feed progress");
+        assertEquals(1,Douyin.withFeed(()->Douyin.parse(POST,sharePage("123456","",ITEM),false),
+            "",no,progress).videos.size());
+        for(String url:new String[]{SHARE,POST.replace("video","slides")})
+            assertThrows(Douyin.Unavailable.class,()->Douyin.withFeed(
+                ()->Douyin.parse(url,sharePage("123456","",""),false),"",no,progress));
+        for(String item:new String[]{ITEM.replace("123456","987654"),ITEM.replace("\"video\":","\"allow_download\":false,\"video\":")})
+            assertThrows(Douyin.Unavailable.class,()->Douyin.withFeed(
+                ()->Douyin.parse(POST,sharePage("123456","",item),false),"",no,progress));
+        assertThrows(MediaHttp.Problem.class,()->Douyin.withFeed(
+            ()->{throw new MediaHttp.Problem("HTTP 403");},"",no,progress));
+    }
+    @Test public void unrelatedAdsAndBrokenFeedNeverOfferMedia(){
+        for(String body:new String[]{feed(ITEM.replace("123456","654321")),feed(ITEM.replace("aweme_id","video_id")),
+                feed(ITEM.replace("\"video\":","\"is_ads\":true,\"video\":")),feed(ITEM.replace("douyinvod.com","example.org")),
+                feed(ITEM).replace("code\":0","code\":1"),feed(""),"not JSON"}){
+            int[] requests={0};
+            Douyin.Unavailable e=assertThrows(Douyin.Unavailable.class,()->Douyin.withFeed(
+                FeatureTest::missingVideo,"",(url,proxy)->{requests[0]++;return body;},()->{}));
+            assertEquals(Douyin.postUrl(POST),e.post);assertEquals("未取得原作品",e.title);
+            assertTrue(requests[0]<=2);
+        }
+    }
+    @Test public void feedPreservesCoverButRespectsRestrictions()throws Exception{
+        String still="{\"aweme_id\":\"123456\",\"video\":{\"cover\":{\"url_list\":[\""+STILL+"\"]}}}";
+        Douyin.PageCall share=()->Douyin.parse(POST,sharePage("123456","",still),false);
+        for(String body:new String[]{feed(""),feed(ITEM)}){
+            MediaPage p=Douyin.withFeed(share,"",(url,proxy)->body,()->{});
+            assertEquals(STILL,p.cover.url);assertEquals(1,p.images.size());
+            assertEquals(body.equals(feed(ITEM))?1:0,p.videos.size());
+        }
+        for(String flag:new String[]{"\"status\":{\"is_private\":true}","\"video_control\":{\"allow_download\":false}",
+                "\"prevent_download\":true","\"status\":{\"is_delete\":true}","\"status\":{\"is_private\":1}",
+                "\"video_control\":{\"allow_download\":0}","\"prevent_download\":1"}){
+            int[] requests={0};
+            Douyin.Unavailable blocked=assertThrows(Douyin.Unavailable.class,()->Douyin.withFeed(share,"",
+                (url,proxy)->{requests[0]++;return feed(ITEM.replace("\"video\":",flag+",\"video\":"));},()->{}));
+            assertEquals("",blocked.post);assertEquals("作品不開放下載",blocked.title);assertEquals(1,requests[0]);
+        }
+    }
+    @Test public void feedStopsOnRefusalOrCancellationButCanRecoverFromTimeout()throws Exception{
+        for(IOException failure:new IOException[]{new MediaHttp.Problem("HTTP 429"),new javax.net.ssl.SSLException("certificate")}){
+            int[] calls={0};
+            assertThrows(Douyin.Unavailable.class,()->Douyin.withFeed(FeatureTest::missingVideo,"",
+                (url,proxy)->{calls[0]++;throw failure;},()->{}));
+            assertEquals(1,calls[0]);
+        }
+        int[] calls={0};
+        assertEquals(1,Douyin.withFeed(FeatureTest::missingVideo,"",(url,proxy)->{
+            if(calls[0]++==0)throw new java.net.SocketTimeoutException();
+            return feed(ITEM);
+        },()->{}).videos.size());
+        assertEquals(2,calls[0]);
+        try{
+            assertThrows(InterruptedIOException.class,()->Douyin.withFeed(FeatureTest::missingVideo,"",
+                (url,proxy)->{Thread.currentThread().interrupt();return feed(ITEM);},()->{}));
+        }finally{Thread.interrupted();}
+    }
     @Test public void missingShareDataDoesNotEstablishPostVisibility(){
         String filter="{\"aweme_id\":\"123456\",\"filter_reason\":\"author_level_ban&status_audit_self_see\"}";
         for(String link:new String[]{SHARE,POST}){
