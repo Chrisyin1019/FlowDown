@@ -81,6 +81,7 @@ public final class Flow extends Application {
     void add(List<Item> batch){
         loop.execute(()->{
             if(!loaded)return;
+            for(Item i:batch)i.looseResume=i.rangeVideo() && settings.optBoolean("looseVideoResume",false);
             items.addAll(0,batch);
             if(!save()){items.removeAll(batch);publish();return;}
             main.post(this::start);
@@ -124,8 +125,13 @@ public final class Flow extends Application {
                         if(!i.cloud || i.state!=READY)continue;
                         i.cloud=false;i.url=i.base+i.remoteId+".bin";i.clear();run=true;
                         break;
+                    case "looseResume":
                     case "resume":
                         if(i.state!=PAUSED && i.state!=ERROR && i.state!=RESTART)continue;
+                        if(action.equals("looseResume")){
+                            if(id==null||!i.canRelax())continue;
+                            i.looseResume=true;
+                        }
                         i.attempts=0;i.next=0;i.set(QUEUED,"");run=true;break;
                 }
             }
@@ -252,11 +258,11 @@ public final class Flow extends Application {
                 File dir=Files.dir(this,i);
                 Playlist initial=null;
                 if(!i.hls){
-                    try{BrowserFile.download(dir,i.url,proxy,watch,session,i.video);}
+                    try{BrowserFile.download(dir,i.url,proxy,watch,session,i.video,i.rangeVideo()&&i.looseResume);}
                     catch(BrowserFile.Manifest found){
                         initial=found.playlist;
                         loop.submit(()->{
-                            if(!watch.cancelled()){i.hls=true;i.autoName=false;i.name=Links.name(i.url);dirty=true;}
+                            if(!watch.cancelled()){i.hls=true;i.looseResume=false;i.autoName=false;i.name=Links.name(i.url);dirty=true;}
                         }).get();
                     }
                 }
@@ -270,7 +276,11 @@ public final class Flow extends Application {
             }catch(Exception error){
                 loop.execute(()->{
                     if(finishStream(i,token))return;
-                    if(error instanceof Playlist.Changed)i.set(RESTART,i.hls?"影片清單已變更，無法安全續傳":"來源已變更或不支援安全續傳");
+                    if(error instanceof Playlist.Changed){
+                        if(i.rangeVideo())i.done=new File(Files.dir(this,i),"payload").length();
+                        i.set(RESTART,i.hls?"影片清單已變更，無法安全續傳":
+                            error.getMessage()!=null?error.getMessage():i.looseResume?"影片範圍或長度不符，已保留進度":"來源已變更或不支援安全續傳");
+                    }
                     else if(error instanceof MediaHttp.Problem)i.set(ERROR,error.getMessage());
                     else fail(i,2);
                 });

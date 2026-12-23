@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Chrisyin1019/FlowDown/releases/download/v1.7.3/FlowDown-1.7.3.apk"><strong>下載 APK　1.7.3</strong></a>
-  · <a href="https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.7.3">發布說明與校驗碼</a>
+  <a href="https://github.com/Chrisyin1019/FlowDown/releases/download/v1.7.4/FlowDown-1.7.4.apk"><strong>下載 APK　1.7.4</strong></a>
+  · <a href="https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.7.4">發布說明與校驗碼</a>
   · <a href="DEPLOY.md">自架離線代抓</a>
   · <a href="LICENSE">GPL-3.0-only</a>
 </p>
@@ -28,7 +28,7 @@
 
 支援 **Android 10 以上**，同一個 APK 包含 `arm64-v8a` 和 `x86_64`。介面採用繁體中文與 Material Design 3，支援深色模式及自適應圖示。只使用手機下載時，無需註冊或設定伺服器。
 
-1. 從 [GitHub Releases](https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.7.3) 下載 `FlowDown-1.7.3.apk`，在 Android 開啟安裝。已有相同簽章的舊版可直接覆蓋更新。
+1. 從 [GitHub Releases](https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.7.4) 下載 `FlowDown-1.7.4.apk`，在 Android 開啟安裝。已有相同簽章的舊版可直接覆蓋更新。
 2. 點 **下載 → ＋ 新增**，貼上連結。檔名可留空，按 **開始下載**。也可以從其他 App 選 **分享 → FlowDown**。
 3. 點任務右側的按鈕暫停或繼續。點檔名查看進度與續傳狀態，完成後到 **已完成** 開啟檔案。
 
@@ -49,20 +49,20 @@
 一般 APK 請在 **已完成** 點右側的開啟按鈕，或點檔名選 **安裝 APK**。第一次安裝會引導到 Android 的「安裝未知應用程式」。確認信任檔案後，為 FlowDown 開啟「允許來自這個來源」，返回後再由系統詢問是否安裝。取消不會刪除已下載的檔案。
 
 <details>
-<summary>核對 1.7.3 安裝檔</summary>
+<summary>核對 1.7.4 安裝檔</summary>
 
 將發行頁的 APK 和 `SHA256SUMS` 放在同一個目錄，執行以下指令。
 
 ```sh
 sha256sum -c SHA256SUMS
-apksigner verify --print-certs FlowDown-1.7.3.apk
+apksigner verify --print-certs FlowDown-1.7.4.apk
 ```
 
 | 核對項目 | 預期值 |
 | --- | --- |
 | 套件名稱 | `org.flowdown.android` |
-| APK 大小 | 9,637,319 bytes |
-| APK SHA-256 | `ff05a797c96cd091fb6f925052960f4b2e8ad218ed85e8ac81282e62f4961e90` |
+| APK 大小 | 9,641,415 bytes |
+| APK SHA-256 | `69669c68c647cdf62b13181a8e03a0fb5b7544a71fdf8758d507e1013ec58bc7` |
 | 簽章憑證 SHA-256 | `6dec3ec92ee4433463e07382f21b9d2a748b13f5affd7205b2cf88d9dec19afb` |
 
 </details>
@@ -133,6 +133,12 @@ FlowDown 不會讀取其他 App 的播放快取或登入資料。網站沒有提
 </details>
 
 ### 斷網、重開機與離線代抓
+
+**抖音影片卡在「來源已變更或不支援安全續傳」時**，請保留原任務並直接覆蓋安裝新版。點任務右側的 **重試 → 寬鬆續傳**，或點檔名，在任務詳情選 **寬鬆續傳**。這筆影片之後暫停或重新開啟 App 也會沿用這項選擇。選 **保留進度** 會關閉提示。選 **從頭下載** 並再次確認才會清除舊進度。
+
+若常遇到這種情況，可到 **設定 → 下載佇列 → 影片寬鬆續傳** 勾選後儲存。預設關閉，只影響之後從抖音分享或內建瀏覽器加入的直接影片下載。一般檔案、封面、HLS 播放清單和 VPS 任務不受影響。
+
+寬鬆續傳允許不同分段的版本標記和轉址改變。中斷後會從已寫入的連續進度接續，先比對接點前最多 16 KiB 的資料，再檢查回應範圍與已知總長度。**即使接點相同，來源換片仍可能造成影片損壞。** 網站若忽略 Range、回傳錯誤位置或接點內容不同，FlowDown 會停下並保留暫存。下載連結失效時仍需重新解析。
 
 **手機排隊**適合暫時斷網。任務留在手機，恢復連線後由前景服務繼續。裝置重新開機、系統終止服務或背景同步逾時後，請重新開啟 FlowDown，必要時點繼續。
 

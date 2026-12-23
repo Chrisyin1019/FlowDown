@@ -8,9 +8,14 @@ final class Item implements Cloneable {
     enum State { QUEUED, PROBING, ACTIVE, WAITING, PAUSED, RESTART, ERROR, SAVING, DONE, REMOTE, READY }
     String id=key(), url="", name="", tag="", pin="", uri="", reason="", rpc="", base="", remoteId=key();
     State state=State.QUEUED;
-    boolean proxy, cloud, submitted, ranged, staged, autoName, hls, video, cover;
+    boolean proxy, cloud, submitted, ranged, staged, autoName, hls, video, cover, looseResume;
     String pageOrigin="";
     boolean streaming(){return hls || !pageOrigin.isEmpty();}
+    boolean rangeVideo(){return video && !hls && !cover && !cloud && mode==0 && http() && !pageOrigin.isEmpty();}
+    boolean canRelax(){
+        return rangeVideo() && !staged && !stopping && !looseResume &&
+            (state==State.RESTART || state==State.PAUSED || state==State.ERROR);
+    }
     int segment, segments;
     int limit=8, mode, count, map, attempts;
     long done, total, speed, next, saved;
@@ -38,7 +43,7 @@ final class Item implements Cloneable {
             .put("state",state.name()).put("proxy",proxy).put("cloud",cloud).put("submitted",submitted)
             .put("ranged",ranged).put("staged",staged).put("autoName",autoName).put("limit",limit).put("mode",mode)
             .put("hls",hls).put("video",video).put("cover",cover).put("segment",segment).put("segments",segments).put("pageOrigin",pageOrigin)
-            .put("videoSplit",true)
+            .put("videoSplit",true).put("looseResume",looseResume && rangeVideo())
             .put("done",done).put("total",total).put("map",map);
     }
     Item(){}
@@ -56,6 +61,7 @@ final class Item implements Cloneable {
         cover=o.optBoolean("cover")&&!video&&!hls&&!cloud;
         if(!cloud && http())pageOrigin=o.optString("pageOrigin");
         limit=o.getInt("limit"); mode=o.getInt("mode"); done=o.getLong("done"); total=o.getLong("total"); map=o.optInt("map");
+        looseResume=rangeVideo() && o.optBoolean("looseResume",false);
         // Before 1.6 these two paths always overwrote the user's split setting with one.
         if(!o.optBoolean("videoSplit")&&limit==1&&streaming()&&(hls||video)&&!staged&&state!=State.DONE)
             limit=Math.max(1,Math.min(16,defaultSplit));

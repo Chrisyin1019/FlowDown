@@ -8,6 +8,11 @@ base = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
 class Fixture(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         path = urllib.parse.urlparse(self.path).path[1:]
+        if path=='clip-redirect':
+            self.send_response(302)
+            self.send_header('Location','/clip-untagged?edge='+str(time.monotonic_ns()))
+            self.end_headers()
+            return
         if path == 'move':
             self.send_response(302)
             self.send_header('Location', '/plain-named')
@@ -16,6 +21,8 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         block = data
         if path.startswith('clip-'):
             block = b'\x00\x00\x00\x20ftypisom' + data[12:]
+            if path=='clip-shorter':block=block[:-1]
+            if path=='clip-different':block=block[:262143]+bytes([block[262143]^255])+block[262144:]
         if path == 'many.m3u8':
             block = ('#EXTM3U\n' + ''.join('#EXTINF:2,\npiece-%d.ts\n' % n for n in range(24)) + '#EXT-X-ENDLIST\n').encode()
         if path.startswith('piece-'):
@@ -50,7 +57,13 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             if path.startswith('clip-'):
                 if path=='clip-fixed':end=len(block)-1
                 end=min(end,start+(4550000 if not m[2] else 380000)-1)
-                if start and self.headers.get('If-Range')!='"fixture1"':
+                if path=='clip-refuse' and start:
+                    self.send_error(416)
+                    return
+                if path=='clip-rotating' and self.headers.get('If-Range'):
+                    self.send_error(412)
+                    return
+                if start and path in ('clip-multi','clip-fixed','clip-wrong','clip-replaced') and self.headers.get('If-Range')!='"fixture1"':
                     self.send_error(412)
                     return
                 if m[2]:
@@ -59,7 +72,7 @@ class Fixture(http.server.BaseHTTPRequestHandler):
                 self.send_error(416)
                 return
             self.send_response(206)
-            pos = start+1 if path=='clip-wrong' and start else start
+            pos = start+1 if path in ('clip-wrong','clip-misaligned') and start else start
             self.send_header('Content-Range',f'bytes {pos}-{end}/{len(block)}')
         else:
             self.send_response(200)
@@ -74,7 +87,10 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             self.send_header('Content-Disposition',"attachment; filename=old.zip; filename*=UTF-8''%E6%B8%AC%E8%A9%A6+1.zip")
         if path=='small-mime':
             self.send_header('Content-Type','application/zip')
-        self.send_header('ETag','"fixture2"' if path.startswith('changed') or path=='clip-replaced' and start else '"fixture1"')
+        if path=='clip-rotating':
+            self.send_header('ETag','"edge-%d"' % time.monotonic_ns())
+        elif path!='clip-untagged':
+            self.send_header('ETag','"fixture2"' if path.startswith('changed') or path=='clip-replaced' and start else '"fixture1"')
         self.end_headers()
         try:
             for n in range(start,end+1,16384):

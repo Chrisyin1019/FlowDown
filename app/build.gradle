@@ -10,8 +10,8 @@ android {
         applicationId 'org.flowdown.android'
         minSdk 29
         targetSdk 36
-        versionCode 11
-        versionName '1.7.3'
+        versionCode 12
+        versionName '1.7.4'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

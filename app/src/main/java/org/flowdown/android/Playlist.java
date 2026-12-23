@@ -83,7 +83,10 @@ final class Playlist {
         boolean cancelled();
         void progress(int done,int count,long bytes,long speed);
     }
-    static final class Changed extends IOException {}
+    static final class Changed extends IOException {
+        Changed(){}
+        Changed(String reason){super(reason);}
+    }
     static boolean download(File dir,String url,String proxy,Watch watch)throws IOException{
         return download(dir,url,proxy,watch,null);
     }

@@ -399,9 +399,29 @@ public final class MainActivity extends Ui {
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
             }catch(Exception e){app.toast("請到「下載／FlowDown」查看檔案");}
         }else if(i.state==READY)fetch(i);
+        else if(i.state==RESTART&&i.canRelax())resumeVideo(i);
         else if(i.state==RESTART)restart(i);
         else if(i.state==ERROR||i.state==PAUSED)app.act(i.id,"resume");
         else app.act(i.id,"pause");
+    }
+    private void resumeVideo(Item i){
+        LinearLayout f=box(false);
+        if(!i.reason.isEmpty()){f.addView(text(i.reason,15,R.color.ink,true));gap(f,10);}
+        TextView help=text("只對這支影片略過版本標記和轉址比對，從已保存的位置接續。若來源已換片，影片可能損壞。接續位置或檔案長度不符時會停止並保留進度。",15,R.color.ink,false);
+        help.setLineSpacing(d(3),1);f.addView(help);
+        var choice=dialog("嘗試寬鬆續傳？",f,null,null);
+        choice.getButton(-2).setText("保留進度");
+        gap(f,16);
+        f.addView(button("寬鬆續傳",R.drawable.ic_play,()->{
+            choice.dismiss();app.act(i.id,"looseResume");
+        }),-1,-2);
+        if(i.state==RESTART){
+            gap(f,8);
+            var reset=button("從頭下載",R.drawable.ic_retry,()->{choice.dismiss();restart(i);});
+            reset.setBackgroundTintList(ColorStateList.valueOf(col(R.color.sky)));
+            reset.setTextColor(col(R.color.deep));reset.setIconTint(ColorStateList.valueOf(col(R.color.deep)));
+            f.addView(reset,-1,-2);
+        }
     }
     private void restart(Item i){
         new MaterialAlertDialogBuilder(this).setTitle("從頭下載？").setMessage(i.reason+"。"+
@@ -413,6 +433,7 @@ public final class MainActivity extends Ui {
             default->i.url.substring(0,i.url.indexOf(':')).toUpperCase(Locale.ROOT);};
         String range=i.hls?"HLS · 依完整分段續傳":i.http()&&!i.cloud && (i.total>0||i.done>0)?(i.ranged?
             i.tag.isEmpty()?"支援分段，缺少版本資訊":"支援分段續傳":"單線下載，無法續傳"):"";
+        if(i.looseResume && i.rangeVideo() && i.state!=DONE)range="寬鬆續傳已開啟";
         info.setText(getString(R.string.info,status(i),amount(i),kind,i.limit,i.proxy?"　Proxy":"",
             range.isEmpty()?"":"\n"+range,i.state==DONE?"\n下載／FlowDown":""));
         pieces.bits=i.map;pieces.invalidate();pieces.setVisibility(i.map!=0&&i.state!=DONE?View.VISIBLE:View.GONE);
@@ -427,6 +448,7 @@ public final class MainActivity extends Ui {
         if(i.http() && !i.cloud && !i.streaming() && (i.state==PAUSED || i.state==RESTART || i.state==ERROR) && !i.staged){
             f.addView(button("更新下載連結",R.drawable.ic_paste,()->{detail.dismiss();new Forms(this).replace(i);}));
         }
+        if(i.canRelax())f.addView(button("寬鬆續傳",R.drawable.ic_play,()->{detail.dismiss();resumeVideo(i);}));
         if(i.state==RESTART)f.addView(button("重新檢查續傳",R.drawable.ic_retry,()->{detail.dismiss();app.act(i.id,"resume");}));
         if(i.state==ERROR && !i.staged)f.addView(button("從頭下載",R.drawable.ic_retry,()->{detail.dismiss();restart(i);}));
         if(i.state!=SAVING){

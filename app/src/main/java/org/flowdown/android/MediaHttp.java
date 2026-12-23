@@ -87,7 +87,9 @@ final class MediaHttp implements Closeable {
                     continue;
                 }
                 if(code==401||code==403)throw new Problem("網站拒絕存取，可能需要登入");
-                if(offset>0 && (code==200||code==416))throw new Playlist.Changed();
+                if(offset>0&&code==412&&!validator.isEmpty())throw new Playlist.Changed("網站未接受原本的版本標記");
+                if(offset>0 && (code==200||code==416))
+                    throw new Playlist.Changed(code==200?"網站未接受續傳，已保留進度":"網站拒絕指定範圍，已保留進度");
                 if(code!=(offset>0?206:200)&&!(video&&offset==0&&code==206))throw new Problem("網站回應 HTTP "+code);
                 MediaHttp result=new MediaHttp(c);
                 keep=true;return result;

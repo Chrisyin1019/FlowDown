@@ -288,7 +288,12 @@ final class Forms {
             LinearLayout form=a.box(false);
             Slider parallel=slider(form,"同時下載",config.optInt("parallel",3),5);
             Slider split=slider(form,"每檔連線上限",config.optInt("split",8),16);
-            dlg=a.dialog("下載佇列",form,"儲存",()->save("parallel",(int)parallel.getValue(),"split",(int)split.getValue()));
+            a.gap(form,12);
+            MaterialCheckBox loose=check(form,"影片寬鬆續傳",config.optBoolean("looseVideoResume",false));
+            TextView hint=a.text("套用到新解析的抖音與瀏覽器影片。即使版本標記或轉址改變也會嘗試接續，影片可能損壞。需支援分段，不適用於 HLS。",14,R.color.muted,false);
+            hint.setLineSpacing(a.d(2),1);form.addView(hint);
+            dlg=a.dialog("下載佇列",form,"儲存",()->save("parallel",(int)parallel.getValue(),"split",(int)split.getValue(),
+                "looseVideoResume",loose.isChecked()));
         });
         setting(f,"背景下載與通知",(Background.unrestricted(a)?"已停用最佳化":"電池最佳化開啟中")+" · "+
             (!Background.notifications(a)?"未開啟通知":config.optBoolean("liveUpdates",true)&&Background.live(a)?"即時更新":"進度通知"),

@@ -64,6 +64,69 @@ public class VideoPartsTest {
             assertEquals(256*1024,new File(dir,"payload").length());
         }
     }
+    @Test public void looseResumeRecoversOldJobWithoutValidatorsOrWithRotatingTags()throws Exception{
+        for(String path:new String[]{"clip-redirect","clip-rotating"}){
+            File dir=temp.newFolder();
+            String url=site+"/"+path;
+            assertThrows(Playlist.Changed.class,()->BrowserFile.download(dir,url,"",new Watch(),session,true));
+            assertEquals(262144,new File(dir,"payload").length());
+            assertThrows(Playlist.Changed.class,()->BrowserFile.download(dir,url,"",new Watch(),session,true));
+            Watch again=new Watch();
+            BrowserFile.download(dir,url,"",again,session,true,true);
+            assertEquals(4,again.peak);
+            verify(dir);
+        }
+    }
+    @Test public void looseModeCanStartAndResumeAfterAnotherDisconnect()throws Exception{
+        File dir=temp.newFolder();
+        String url=site+"/clip-rotating";
+        Watch stop=new Watch(){
+            public void progress(int n,int count,long bytes,long rate){if(bytes>6*1024*1024)pause=true;}
+        };
+        assertThrows(InterruptedIOException.class,()->BrowserFile.download(dir,url,"",stop,session,true,true));
+        long saved=new File(dir,"payload").length();
+        assertTrue(saved>262144);
+        Watch again=new Watch(){
+            public void progress(int n,int count,long bytes,long rate){
+                assertTrue(bytes>=saved);super.progress(n,count,bytes,rate);
+            }
+        };
+        BrowserFile.download(dir,url,"",again,session,true,true);
+        verify(dir);
+    }
+    @Test public void looseModeRejectsDifferentBytesLengthOrOffsetWithoutTouchingProgress()throws Exception{
+        File dir=temp.newFolder();
+        assertThrows(Playlist.Changed.class,()->BrowserFile.download(dir,site+"/clip-redirect","",new Watch(),session,true));
+        File payload=new File(dir,"payload"),mark=new File(dir,"offset");
+        byte[] saved=Files.readAllBytes(payload.toPath()),metadata=Files.readAllBytes(mark.toPath());
+        for(String path:new String[]{"clip-different","clip-shorter","clip-misaligned","clip-single","clip-refuse"}){
+            assertThrows(path,Playlist.Changed.class,()->BrowserFile.download(dir,site+"/"+path,"",new Watch(),session,true,true));
+            assertArrayEquals(saved,Files.readAllBytes(payload.toPath()));
+            assertArrayEquals(metadata,Files.readAllBytes(mark.toPath()));
+        }
+        assertThrows(Playlist.Changed.class,()->BrowserFile.download(dir,site+"/clip-untagged","",new Watch(),session,false,true));
+        // A missing or damaged checkpoint cannot be inferred from the apparent file size.
+        Files.write(mark.toPath(),new byte[3]);
+        assertThrows(Playlist.Changed.class,()->BrowserFile.download(dir,site+"/clip-untagged","",new Watch(),session,true,true));
+        assertArrayEquals(saved,Files.readAllBytes(payload.toPath()));
+    }
+    @Test public void legacyJobsOptInIndividuallyAndOnlyForDirectBrowserVideos()throws Exception{
+        Item item=new Item();
+        item.url=site+"/clip-redirect";item.pageOrigin=WebSession.origin(site);
+        item.state=Item.State.RESTART;item.video=true;
+        org.json.JSONObject old=item.json();old.remove("looseResume");
+        Item restored=new Item(old);
+        assertTrue(restored.canRelax());assertFalse(restored.looseResume);
+        restored.looseResume=true;
+        assertTrue(new Item(restored.json()).looseResume);
+        assertFalse(restored.canRelax());
+        for(String kind:new String[]{"cover","hls","cloud"}){
+            Item other=new Item(old.put(kind,true).put("looseResume",true).put("video",!kind.equals("cover")));
+            assertFalse(other.canRelax());assertFalse(other.looseResume);old.remove(kind);
+        }
+        item.pageOrigin="";assertFalse(item.canRelax());
+        item.pageOrigin=WebSession.origin(site);item.staged=true;assertFalse(item.canRelax());
+    }
     @Test public void playlistCommitsOnlyConsecutiveSegments()throws Exception{
         File dir=temp.newFolder();
         Watch stop=new Watch(){

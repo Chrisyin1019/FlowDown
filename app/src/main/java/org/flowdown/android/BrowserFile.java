@@ -34,8 +34,42 @@ final class BrowserFile {
             return new Range(last,total);
         }catch(NumberFormatException invalid){throw new Playlist.Changed();}
     }
+    private static void checkPart(MediaHttp part)throws IOException{
+        String encoding=part.connection.getContentEncoding();
+        if(part.connection.getResponseCode()!=206 || encoding!=null&&!"identity".equalsIgnoreCase(encoding)
+                ||part.type.contains("html")||part.type.contains("json")||part.type.contains("mpegurl")
+                ||part.type.startsWith("image/")||part.type.startsWith("audio/")||part.type.startsWith("text/"))
+            throw new Playlist.Changed("網站未傳回影片分段，已保留進度");
+    }
+    // A rotating URL or validator need not mean the bytes changed. Compare the join before
+    // touching the saved prefix. An overlap is a sanity check, not proof of file identity.
+    private static void checkJoin(File payload,long start,long known,String url,String proxy,
+                                  Watch watch,WebSession session)throws IOException{
+        int size=(int)Math.min(16384,start);
+        byte[] local=new byte[size],remote=new byte[size];
+        try(RandomAccessFile file=new RandomAccessFile(payload,"r")){
+            file.seek(start-size);file.readFully(local);
+        }
+        int used=0;
+        for(int request=0;used<size;request++){
+            if(watch.cancelled())throw new InterruptedIOException();
+            if(request>=32)throw new Playlist.Changed("網站回傳的範圍過短，已保留進度");
+            long first=start-size+used;
+            try(MediaHttp part=MediaHttp.open(url,url,proxy,session,first,"",true,start-1)){
+                checkPart(part);
+                Range got=range(part.connection,first,known);
+                int count=(int)Math.min(size-used,got.last-first+1);
+                try(DataInputStream in=new DataInputStream(part.connection.getInputStream())){
+                    in.readFully(remote,used,count);
+                }
+                used+=count;
+            }
+        }
+        if(!java.util.Arrays.equals(local,remote))
+            throw new Playlist.Changed("接續位置的影片內容不同，已保留進度");
+    }
     private static void ranges(File dir,RandomAccessFile file,String url,String destination,String proxy,
-                               Watch watch,WebSession session,String tag,long total)throws IOException{
+                               Watch watch,WebSession session,String tag,long total,boolean loose)throws IOException{
         long base=file.getFilePointer();
         long count=(total-base-1)/PIECE+1;
         if(count>Integer.MAX_VALUE)throw new MediaHttp.Problem("影片分段數過多");
@@ -46,11 +80,11 @@ final class BrowserFile {
             for(int request=0;first<stop;request++){
                 worker.check();
                 if(request>=64)throw new MediaHttp.Problem("網站回傳的影片範圍過短");
-                try(MediaHttp part=MediaHttp.open(url,url,proxy,session,first,tag,true,stop-1)){
+                try(MediaHttp part=MediaHttp.open(url,url,proxy,session,first,loose?"":tag,true,stop-1)){
                     HttpURLConnection c=part.connection;
-                    if(c.getResponseCode()!=206||!tag.equals(validator(c))||tag.isEmpty()&&!destination.equals(part.url)
-                            ||c.getContentEncoding()!=null&&!"identity".equalsIgnoreCase(c.getContentEncoding())
-                            ||part.type.contains("html")||part.type.contains("json"))throw new Playlist.Changed();
+                    checkPart(part);
+                    if(!loose&&(!tag.equals(validator(c))||tag.isEmpty()&&!destination.equals(part.url)))
+                        throw new Playlist.Changed("影片的版本標記或下載網址已變更");
                     Range got=range(c,first,total);
                     // A CDN may enforce its own response size. Never write beyond this slot.
                     long left=Math.min(stop,got.last+1)-first;
@@ -81,6 +115,10 @@ final class BrowserFile {
         download(dir,url,proxy,watch,session,false);
     }
     static void download(File dir,String url,String proxy,Watch watch,WebSession session,boolean video)throws IOException{
+        download(dir,url,proxy,watch,session,video,false);
+    }
+    static void download(File dir,String url,String proxy,Watch watch,WebSession session,boolean video,boolean looseResume)throws IOException{
+        boolean loose=video && looseResume;
         if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException();
         File payload=new File(dir,"payload"),mark=new File(dir,"offset");
         long start=0,known=0;
@@ -88,15 +126,21 @@ final class BrowserFile {
         if(mark.isFile()){
             try(DataInputStream in=new DataInputStream(new FileInputStream(mark))){
                 start=in.readLong();known=in.readLong();old=in.readUTF();
-                if(start<0 || start>payload.length() || start>0 && (old.isEmpty() || start>known))
-                    throw new Playlist.Changed();
+                if(start<0 || start>payload.length() || known<0 || start>known && (known!=0 || !loose))
+                    throw new Playlist.Changed("暫存長度與續傳紀錄不符");
+                if(start>0 && !loose && old.isEmpty())throw new Playlist.Changed("網站沒有提供檔案版本標記");
             }catch(EOFException damaged){throw new Playlist.Changed();}
         }else if(payload.length()>0)throw new Playlist.Changed();
         if(watch.cancelled())throw new InterruptedIOException();
         if(start>0&&start==known){
+            if(payload.length()!=known)throw new Playlist.Changed();
             watch.progress(0,0,start,0);return;
         }
-        try(MediaHttp response=MediaHttp.open(url,url,proxy,session,start,old,video)){
+        if(loose&&start>0){
+            checkJoin(payload,start,known,url,proxy,watch,session);
+            if(watch.cancelled())throw new InterruptedIOException();
+        }
+        try(MediaHttp response=MediaHttp.open(url,url,proxy,session,start,loose?"":old,video)){
             HttpURLConnection c=response.connection;
             if(response.type.equals("text/html")||response.type.equals("application/xhtml+xml"))
                 throw new MediaHttp.Problem("網站傳回網頁，請回瀏覽器登入或重新播放");
@@ -104,7 +148,8 @@ final class BrowserFile {
                 throw new MediaHttp.Problem("網站使用不支援的壓縮格式");
             String tag=validator(c);
             boolean ranged=c.getResponseCode()==206;
-            if(start>0&&(!tag.equals(old)||!ranged))throw new Playlist.Changed();
+            if(start>0&&(!ranged||!loose&&!tag.equals(old)))throw new Playlist.Changed();
+            if(start>0&&video)checkPart(response);
             Range reply=ranged?range(c,start,known):null;
             long total=ranged?reply.total:Math.max(0,c.getContentLengthLong());
             boolean split=video&&ranged&&(reply.last+1<total||watch.limit()>1&&total-start>PIECE);
@@ -145,15 +190,18 @@ final class BrowserFile {
                 byte[] buf=new byte[65536];
                 if(split){
                     long end=Math.min(reply.last+1,start+256*1024);
-                    while(offset<end){
-                        if(watch.cancelled())throw new InterruptedIOException();
-                        int n=in.read(buf,0,(int)Math.min(end-offset,buf.length));
-                        if(n<0)throw new EOFException();
-                        file.write(buf,0,n);offset+=n;
+                    try{
+                        while(offset<end){
+                            if(watch.cancelled())throw new InterruptedIOException();
+                            int n=in.read(buf,0,(int)Math.min(end-offset,buf.length));
+                            if(n<0)throw new EOFException();
+                            file.write(buf,0,n);offset+=n;
+                        }
+                    }finally{
+                        if(offset>start)checkpoint(dir,file,total,tag);
                     }
                     in.close();response.close();
-                    checkpoint(dir,file,total,tag);
-                    ranges(dir,file,url,response.url,proxy,watch,session,tag,total);
+                    ranges(dir,file,url,response.url,proxy,watch,session,tag,total,loose);
                     if(file.getFilePointer()!=total)throw new EOFException();
                     watch.progress(0,0,total,0);
                     return;
