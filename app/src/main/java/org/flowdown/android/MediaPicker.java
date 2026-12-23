@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.flowdown.android;
 
+import android.content.*;
 import android.graphics.*;
+import android.net.Uri;
 import android.text.TextUtils;
 import android.view.*;
 import android.widget.*;
@@ -66,6 +68,7 @@ final class MediaPicker {
         }else refresh();
     }
     void start(String url){
+        boolean douyin=Douyin.accepts(url);
         LinearLayout form=a.box(false);
         form.addView(a.text(java.net.URI.create(url).getHost(),15,R.color.muted,false));
         a.gap(form,18);
@@ -74,11 +77,11 @@ final class MediaPicker {
         a.gap(form,14);
         TextView info=a.text("正在尋找影片與圖片…",15,R.color.ink,false);form.addView(info);
         parent.hide();
-        AlertDialog wait=a.dialog("解析網頁",form,null,null);
+        AlertDialog wait=a.dialog(douyin?"解析抖音作品":"解析網頁",form,null,null);
         wait.getButton(-2).setText("取消");
         Future<?> work=a.app.io.submit(()->{
             try{
-                MediaPage data=Douyin.accepts(url)?Douyin.scan(url,proxy,a.app.settings.optString("douyinApi")):
+                MediaPage data=douyin?Douyin.scan(url,proxy,a.app.settings.optString("douyinApi")):
                     MediaPage.scan(url,proxy);
                 if(data.images.isEmpty()&&data.videos.isEmpty())
                     throw new MediaHttp.Problem("沒有找到可下載的影片或圖片。需要登入或播放時，請改用內建瀏覽器。");
@@ -89,14 +92,58 @@ final class MediaPicker {
                 });
             }catch(Exception ex){
                 a.runOnUiThread(()->{
-                    if(!wait.isShowing()||a.isDestroyed())return;
+                    if(!wait.isShowing()||a.isDestroyed()||a.isFinishing())return;
                     progress.setVisibility(View.GONE);
                     info.setText(ex instanceof MediaHttp.Problem?ex.getMessage():"無法讀取網頁，請檢查網址、網路與 Proxy。");
                     wait.getButton(-2).setText("返回");
+                    if(douyin){
+                        Douyin.Unavailable problem=ex instanceof Douyin.Unavailable known?known:null;
+                        wait.setTitle(problem!=null?problem.title:"無法讀取抖音作品");
+                        info.setLineSpacing(a.d(3),1);
+                        a.gap(form,16);
+                        form.addView(a.button("重新解析",R.drawable.ic_retry,()->{
+                            wait.setOnDismissListener(null);wait.dismiss();start(url);
+                        }),-1,-2);
+                        // WebView uses the system network. Never silently leave the selected proxy.
+                        if(proxy.isEmpty()&&problem!=null&&!problem.post.isEmpty()){
+                            if(problem.post.contains("/video/"))
+                                info.append("\n\n可開啟作品頁，按播放後點下方的「影片」。");
+                            form.addView(textButton("開啟作品頁",()->{
+                                wait.setOnDismissListener(null);wait.dismiss();parent.dismiss();
+                                a.browsePost(problem.post);
+                            }),-1,-2);
+                            Intent nativePost=postIntent(problem.post);
+                            if(nativePost!=null){
+                                form.addView(textButton("用抖音 App 開啟",()->{
+                                    try{a.startActivity(nativePost);}
+                                    catch(ActivityNotFoundException|SecurityException unavailable){
+                                        a.app.toast("無法開啟抖音，請改用作品頁");
+                                    }
+                                }),-1,-2);
+                            }else{
+                                form.addView(textButton("複製作品連結",()->{
+                                    a.getSystemService(ClipboardManager.class).setPrimaryClip(
+                                        ClipData.newPlainText("抖音作品",problem.post));
+                                    if(android.os.Build.VERSION.SDK_INT<33)a.app.toast("已複製作品連結");
+                                }),-1,-2);
+                            }
+                        }
+                    }
                 });
             }
         });
         wait.setOnDismissListener(v->{work.cancel(true);restore();});
+    }
+    private Intent postIntent(String post){
+        // Only hand off the verified ID to an installed Douyin client, never the original share text.
+        for(String pkg:new String[]{"com.ss.android.ugc.aweme","com.ss.android.ugc.aweme.lite"}){
+            for(String link:new String[]{post,Douyin.appLink(post)}){
+                if(link.isEmpty())continue;
+                Intent intent=new Intent(Intent.ACTION_VIEW,Uri.parse(link)).setPackage(pkg);
+                if(intent.resolveActivity(a.getPackageManager())!=null)return intent;
+            }
+        }
+        return null;
     }
     private void restore(){
         if(parent!=null && !submitted && !a.isFinishing() && !a.isDestroyed())parent.show();

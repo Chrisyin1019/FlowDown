@@ -10,7 +10,7 @@ final class MediaHttp implements Closeable {
     final HttpURLConnection connection;
     final String url, type;
     static final int PAGE_LIMIT=3*1024*1024;
-    static final class Problem extends IOException {
+    static class Problem extends IOException {
         Problem(String text){super(text);}
     }
     private MediaHttp(HttpURLConnection c){

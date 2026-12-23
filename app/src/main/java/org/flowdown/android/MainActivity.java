@@ -231,6 +231,10 @@ public final class MainActivity extends Ui {
         nav.setSelectedItemId(R.id.nav_browser);
         if(browser!=null&&!url.isEmpty())browser.open(url);
     }
+    void browsePost(String url){
+        nav.setSelectedItemId(R.id.nav_browser);
+        if(browser!=null)browser.openPost(url);
+    }
     void downloads(){nav.setSelectedItemId(R.id.nav_local);}
     void fetch(Item i){app.act(i.id,"fetch");nav.setSelectedItemId(R.id.nav_local);}
     void showTab(){

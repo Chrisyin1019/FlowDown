@@ -48,6 +48,7 @@ final class Browser {
     private MediaPicker live;
     private boolean manual;
     private boolean shortPost;
+    private String requestedPost="";
     private final OnBackPressedCallback onBack=new OnBackPressedCallback(false){
         @Override public void handleOnBackPressed(){
             if(fullscreen!=null)exitVideo();
@@ -165,6 +166,13 @@ final class Browser {
         }catch(Exception e){return "";}
     }
     void open(String value){
+        navigate(value,"");
+    }
+    void openPost(String value){
+        String post=Douyin.postUrl(value);
+        if(!post.isEmpty())navigate(post,post);
+    }
+    private void navigate(String value,String post){
         String url=normalize(value);
         shortPost=Links.tiktok(url)&&url.equals(Links.tiktokPlayer(url));
         if(url.isEmpty()){address.requestFocus();address.setText(value);address.setError("請輸入有效的 HTTP 或 HTTPS 網址");return;}
@@ -173,6 +181,8 @@ final class Browser {
         if(web==null){
             try{initWeb();}catch(RuntimeException e){closePage();a.app.toast("無法啟動瀏覽器，請更新 Android System WebView");return;}
         }
+        requestedPost=post;
+        reset(url);
         home.setVisibility(View.GONE);web.requestFocus();web.loadUrl(url);
     }
     private void showControls(){
@@ -235,16 +245,20 @@ final class Browser {
     }
     private void counts(){
         int videos=snapshot==null?0:snapshot.videos.size(),images=snapshot==null?0:snapshot.images.size();
-        String label="影片 "+videos+"   圖片 "+images;
+        boolean outside=!requestedPost.isEmpty()&&finder==null;
+        String label=outside?"已離開原作品":("影片 "+videos+"   圖片 "+images);
         if(label.contentEquals(media.getText()))return;
         boolean found=videos+images>0;
         int color=a.col(found?R.color.onblue:R.color.deep);
-        media.setText(label);media.setContentDescription("選擇下載，影片 "+videos+"，圖片 "+images);
+        media.setText(label);media.setContentDescription(outside?label:"選擇下載，影片 "+videos+"，圖片 "+images);
         media.setBackgroundTintList(android.content.res.ColorStateList.valueOf(a.col(found?R.color.blue:R.color.sky)));
         media.setTextColor(color);media.setIconTint(android.content.res.ColorStateList.valueOf(color));
         if(videos+images==1 && media.isShown())media.announceForAccessibility("已找到媒體，點下方數量選擇下載");
     }
     private void pick(){
+        if(!requestedPost.isEmpty()&&(web==null||!requestedPost.equals(Douyin.postUrl(web.getUrl())))){
+            a.app.toast("網頁已離開原作品，已停止偵測。可按上一頁，或在網址列開啟新網頁。");return;
+        }
         if(finder==null||snapshot==null){help();return;}
         if(live!=null)return;
         MediaPicker picker=new MediaPicker(a,null,"",a.app.settings.optInt("split",8));
@@ -262,7 +276,9 @@ final class Browser {
         manual=false;scanning=false;
         main.removeCallbacks(scan);
         current=url;cutoff="0";ready=false;
-        finder=WebSession.origin(url).isEmpty()?null:new MediaFinder(url);
+        // The site may autoplay a recommendation after redirecting away from a missing post.
+        boolean outside=!requestedPost.isEmpty()&&!requestedPost.equals(Douyin.postUrl(url));
+        finder=outside||WebSession.origin(url).isEmpty()?null:new MediaFinder(url);
         snapshot=finder==null?null:new MediaPage(url);
         counts();showControls();
     }
@@ -300,6 +316,9 @@ final class Browser {
                     scanning=false;
                     if(active&&web!=null&&current.equals(web.getUrl())){
                         player.decorate(next);
+                        if(requestedPost.contains("/video/")){
+                            next.images.clear();next.limited=false;
+                        }
                         snapshot=next;counts();
                         if(live!=null)live.update(next,manual);
                         manual=false;
@@ -419,6 +438,7 @@ final class Browser {
         });
         web.setDownloadListener((url,agent,disposition,mime,size)->{
             if(!active)return;
+            if(!requestedPost.isEmpty()&&(web==null||!requestedPost.equals(Douyin.postUrl(web.getUrl()))))return;
             String origin=WebSession.origin(current);
             if(origin.isEmpty())origin=WebSession.origin(url);
             String link=MediaHttp.resolve(origin,url);
@@ -461,7 +481,7 @@ final class Browser {
         }
     }
     private void closePage(){
-        cancelEdit();destroy();home.setVisibility(View.VISIBLE);loading=false;reset("");
+        cancelEdit();destroy();home.setVisibility(View.VISIBLE);loading=false;requestedPost="";reset("");
     }
     void destroy(){
         player.destroy();

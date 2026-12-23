@@ -45,6 +45,87 @@ public class FeatureTest {
         assertEquals("https://v.douyinvod.com/v",p.videos.get(0).url);
         assertThrows(MediaHttp.Problem.class,()->Douyin.parse(POST,html.replace("123456","987654"),false));
     }
+    private static String sharePage(String id,String filters,String items){
+        return "<script>window._ROUTER_DATA={\"loaderData\":{\"video_(id)/page\":{\"itemId\":\""+id+
+            "\",\"videoInfoRes\":{\"status_code\":0,\"filter_list\":["+filters+"],\"item_list\":["+items+"]}}}};</script>";
+    }
+    @Test public void missingShareDataDoesNotEstablishPostVisibility(){
+        String filter="{\"aweme_id\":\"123456\",\"filter_reason\":\"author_level_ban&status_audit_self_see\"}";
+        for(String link:new String[]{SHARE,POST}){
+            for(String items:new String[]{"",ITEM.replace("123456","654321"),ITEM}){
+                Douyin.Unavailable e=assertThrows(Douyin.Unavailable.class,
+                    ()->Douyin.parse(link,sharePage("123456",filter,items),false));
+                assertEquals("分享頁未提供媒體",e.title);
+                assertFalse(e.getMessage().contains("僅作者"));
+                assertEquals(link.equals(POST)?"https://www.douyin.com/video/123456":"",e.post);
+                assertFalse(e.getMessage().contains("123456"));
+            }
+        }
+    }
+    @Test public void unknownFilterIsNotDisplayedOrCalledPrivate(){
+        String unknown="{\"aweme_id\":\"123456\",\"filter_reason\":\"<unknown>\"}";
+        Douyin.Unavailable hidden=assertThrows(Douyin.Unavailable.class,
+            ()->Douyin.parse(POST,sharePage("123456",unknown,""),false));
+        assertEquals("分享頁未提供媒體",hidden.title);
+        assertFalse(hidden.getMessage().contains("<unknown>"));
+        Douyin.Unavailable empty=assertThrows(Douyin.Unavailable.class,
+            ()->Douyin.parse(POST,sharePage("123456","",""),false));
+        assertEquals("分享頁未提供媒體",empty.title);
+    }
+    @Test public void playerFollowsOnlyTheSameWork(){
+        String post=Douyin.postUrl(POST+"?source=test");
+        assertEquals("https://www.douyin.com/video/123456",post);
+        assertEquals("snssdk1128://aweme/detail/123456",Douyin.appLink(POST+"?source=tracking"));
+        assertEquals("",Douyin.appLink(SHARE));
+        assertEquals("",Douyin.appLink("https://example.org/video/123456"));
+        assertEquals(post,Douyin.postUrl("https://m.douyin.com/share/video/123456/?source=a"));
+        assertEquals("https://www.douyin.com/note/123456",Douyin.postUrl("https://www.iesdouyin.com/share/slides/123456/"));
+        for(String url:new String[]{SHARE,"https://www.douyin.com/","https://www.douyin.com/?recommend=123456",
+                "https://www.douyin.com.example.org/video/123456","http://www.douyin.com/video/123456",""})
+            assertEquals("",Douyin.postUrl(url));
+        assertNotEquals(post,Douyin.postUrl("https://www.douyin.com/video/654321"));
+        assertEquals("",assertThrows(Douyin.Unavailable.class,
+            ()->Douyin.parse(POST,sharePage("654321","",ITEM),false)).post);
+        String blocked=ITEM.replace("\"video\":","\"allow_download\":false,\"video\":");
+        assertEquals("",assertThrows(Douyin.Unavailable.class,
+            ()->Douyin.parse(POST,sharePage("123456","",blocked),false)).post);
+        assertEquals("",assertThrows(Douyin.Unavailable.class,
+            ()->Douyin.parse(POST,sharePage("123456","{\"aweme_id\":\"123456\"}",blocked),false)).post);
+    }
+    @Test public void retryOnceOnlyForTransientShareRead()throws Exception{
+        int[] calls={0};
+        MediaPage result=Douyin.readShare(()->{
+            if(++calls[0]==1)throw new java.net.SocketTimeoutException();
+            return Douyin.parse(POST,sharePage("123456","",ITEM),false);
+        });
+        assertEquals(1,result.videos.size());
+        assertEquals(2,calls[0]);
+        calls[0]=0;
+        assertThrows(EOFException.class,()->Douyin.readShare(()->{calls[0]++;throw new EOFException();}));
+        assertEquals(2,calls[0]);
+        for(IOException failure:new IOException[]{new MediaHttp.Problem("403"),new InterruptedIOException(),
+                new javax.net.ssl.SSLHandshakeException("TLS")}){
+            calls[0]=0;
+            assertSame(failure,assertThrows(IOException.class,()->Douyin.readShare(()->{calls[0]++;throw failure;})));
+            assertEquals(1,calls[0]);
+        }
+    }
+    @Test public void matchOnlyTheRequestedPostEvenIfAnotherIsFirst()throws Exception{
+        String other=ITEM.replace("123456","999999").replace("Clouds","Other");
+        String filter="{\"aweme_id\":\"999999\",\"filter_reason\":\"author_level_ban\"}";
+        String html=sharePage("123456",filter,other+","+ITEM);
+        for(String link:new String[]{POST,SHARE}){
+            MediaPage page=Douyin.parse(link,html,false);
+            assertEquals(1,page.videos.size());
+            assertEquals("Sky · Clouds.mp4",page.videos.get(0).title);
+            assertThrows(Douyin.Unavailable.class,()->Douyin.parse(link,sharePage("123456",filter,other),false));
+        }
+        assertThrows(Douyin.Unavailable.class,()->Douyin.parse(POST,sharePage("999999","",ITEM),false));
+    }
+    @Test public void corruptedUnrelatedScriptDoesNotHideThePost()throws Exception{
+        String page="<script>window._ROUTER_DATA = { invalid }</script>"+sharePage("123456","",ITEM);
+        assertEquals(1,Douyin.parse(POST,page,false).videos.size());
+    }
     @Test public void serviceResponseAndLimits()throws Exception{
         String api="{\"code\":200,\"data\":{\"aweme_detail\":"+ITEM+"}}";
         assertEquals(1,Douyin.parse(POST,api,true).videos.size());
