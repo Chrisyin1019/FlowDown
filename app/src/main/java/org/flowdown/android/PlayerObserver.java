@@ -144,7 +144,12 @@ final class PlayerObserver {
               width:v.videoWidth,height:v.videoHeight,duration:Number.isFinite(v.duration)?v.duration:0,
               url:current.mode==='url'?current.url:current.mode==='mse'?playerLink(v):'',mode:current.mode};
           }
-          Object.defineProperty(window,key,{value:{info}});
+          function poster(){
+            if(!info())return '';
+            const url=current.video.poster||'';
+            return url.length<=8192?url:'';
+          }
+          Object.defineProperty(window,key,{value:{info,poster}});
           function announce(force){
             const now=performance.now();
             if(!force && now-lastSent<700)return;

@@ -224,7 +224,7 @@ public final class Flow extends Application {
         i.busy=true;i.set(PROBING,"");dirty=true;
         io.execute(()->{
             try{
-                WebSession session=session(i.pageOrigin);
+                WebSession session=i.cover?null:session(i.pageOrigin);
                 BrowserFile.Watch watch=new BrowserFile.Watch(){
                     private volatile int active=1;
                     public int limit(){return i.limit;}

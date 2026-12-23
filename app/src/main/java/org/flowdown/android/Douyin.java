@@ -170,6 +170,46 @@ final class Douyin {
         }
         return "";
     }
+    // Mirrors and encodings represent one still. Never use an avatar, music art or a dynamic clip.
+    static String poster(String value){
+        String url=media(value);
+        if(url.isEmpty())return "";
+        MediaPage.Kind kind=MediaPage.kind(url,"");
+        return kind==null||kind==MediaPage.Kind.IMAGE?url:"";
+    }
+    private static String cover(JSONObject video,JSONObject item){
+        for(JSONObject source:new JSONObject[]{video,item}){
+            if(source==null)continue;
+            for(String field:new String[]{"cover","origin_cover","originCover"}){
+                Object candidate=source.opt(field);
+                if(candidate instanceof String text){
+                    String url=poster(text);
+                    if(!url.isEmpty())return url;
+                }else if(candidate instanceof JSONObject image){
+                    JSONArray urls=image.optJSONArray("url_list");
+                    if(urls==null)urls=image.optJSONArray("urlList");
+                    for(int i=0;urls!=null&&i<Math.min(8,urls.length());i++){
+                        String url=poster(urls.optString(i));
+                        if(!url.isEmpty())return url;
+                    }
+                }
+            }
+        }
+        return "";
+    }
+    static String coverName(String title,String mime)throws MediaHttp.Problem{
+        if(mime==null)throw new MediaHttp.Problem("無法辨識封面圖片，請重新解析作品");
+        String ext=switch(mime){
+            case "image/jpeg" -> ".jpg";
+            case "image/webp" -> ".webp";
+            case "image/png" -> ".png";
+            case "image/gif" -> ".gif";
+            case "image/avif" -> ".avif";
+            case "image/heif" -> ".heic";
+            default -> throw new MediaHttp.Problem("封面格式無法辨識，請重新解析作品");
+        };
+        return Links.withSuffix(Links.clean(title)," - 封面"+ext);
+    }
     private static MediaPage fromItem(String link,JSONObject item)throws MediaHttp.Problem{
         String expected=id(link),actual=itemId(item);
         if(!actual.matches("\\d{5,24}"))throw unavailable(link);
@@ -197,6 +237,11 @@ final class Douyin {
             String url=video==null?"":address(video.optJSONObject("download_addr"));
             if(url.isEmpty()&&video!=null)url=address(video.optJSONObject("play_addr"));
             if(!url.isEmpty())page.add(url,MediaPage.Kind.VIDEO,Links.clean(title+".mp4"));
+            String still=cover(video,item);
+            if(!still.isEmpty()&&!page.has(still)){
+                page.cover=new MediaPage.Entry(MediaPage.Kind.IMAGE,still,Links.clean(title));
+                page.images.add(page.cover);
+            }
         }
         if(page.videos.isEmpty()&&page.images.isEmpty())throw unavailable(link);
         return page;

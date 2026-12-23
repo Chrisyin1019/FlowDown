@@ -137,6 +137,75 @@ public class FeatureTest {
         String images="{\"data\":{\"aweme_id\":\"123456\",\"images\":[{\"url_list\":[\"https://a.douyinpic.com/a.jpg\"]}]}}";
         assertEquals(1,Douyin.parse(SHARE,images,true).images.size());
     }
+    private static final String STILL="https://p3.douyinpic.com/image.webp?size=1";
+    private static String withCover(String fields){
+        return ITEM.replace("\"play_addr\":",fields+",\"play_addr\":");
+    }
+    @Test public void oneStaticCoverForTheRequestedVideo()throws Exception{
+        String data=withCover("\"cover\":{\"url_list\":[\"https://example.org/a\","
+            +"\"https://v.douyinvod.com/preview.mp4\",\""+STILL+"\",\"https://p5.douyinpic.com/other.jpg\"]},"
+            +"\"origin_cover\":{\"url_list\":[\"https://p5.douyinpic.com/raw.jpg\"]}");
+        String other=data.replace("123456","654321").replace("image.webp","unrelated.webp");
+        for(boolean api:new boolean[]{false,true}){
+            String response=api?"{\"data\":{\"aweme_detail\":"+data+"}}":sharePage("123456","",other+","+data);
+            MediaPage p=Douyin.parse(POST,response,api);
+            assertEquals(1,p.videos.size());assertEquals(1,p.images.size());
+            assertSame(p.cover,p.images.get(0));assertEquals(STILL,p.cover.url);
+            Item film=p.job(p.videos.get(0),true,12,"");
+            Item cover=new Item(p.job(p.cover,true,12,"").json());
+            assertTrue(film.video&&film.proxy&&!film.cover&&film.streaming());assertEquals(12,film.limit);
+            assertEquals("Sky · Clouds.mp4",film.name);
+            assertTrue(cover.cover&&cover.proxy&&!cover.video&&!cover.autoName&&cover.streaming());
+            assertEquals(1,cover.limit);assertEquals("Sky · Clouds - 封面",cover.name);
+            assertNotEquals(film.id,cover.id);assertEquals(STILL,cover.url);
+        }
+    }
+    @Test public void coverFallbackExcludesDynamicAndNonPostArt()throws Exception{
+        for(String attr:new String[]{"\"origin_cover\":{\"url_list\":[\""+STILL+"\"]}",
+                "\"originCover\":{\"urlList\":[\""+STILL+"\"]}","\"cover\":\""+STILL+"\""}){
+            MediaPage p=Douyin.parse(POST,sharePage("123456","",withCover(attr)),false);
+            assertEquals(STILL,p.cover.url);
+        }
+        String bad=withCover("\"cover\":{\"url_list\":[\"http://p3.douyinpic.com/a\","
+            +"\"https://douyinpic.com.example.org/b\",\"https://x.douyinpic.com/c.m3u8\"]},"
+            +"\"dynamic_cover\":{\"url_list\":[\""+STILL+"\"]}");
+        MediaPage plain=Douyin.parse(POST,sharePage("123456","",bad),false);
+        assertNull(plain.cover);assertTrue(plain.images.isEmpty());assertEquals(1,plain.videos.size());
+        String gallery=withCover("\"cover\":\""+STILL+"\"").replace("\"video\":",
+            "\"images\":[{\"url_list\":[\"https://p1.douyinpic.com/p.jpg\"]}],\"video\":");
+        MediaPage album=Douyin.parse(POST,sharePage("123456","",gallery),false);
+        assertNull(album.cover);assertEquals(1,album.images.size());assertTrue(album.videos.isEmpty());
+    }
+    @Test public void validCoverCanStandAloneButCannotOverridePermissions()throws Exception{
+        String still="{\"aweme_id\":\"123456\",\"video\":{\"cover\":{\"url_list\":[\""+STILL+"\"]}}}";
+        MediaPage page=Douyin.parse(POST,sharePage("123456","",still),false);
+        assertTrue(page.videos.isEmpty());assertEquals(STILL,page.cover.url);
+        assertThrows(Douyin.Unavailable.class,()->Douyin.parse(POST,sharePage("123456","",
+            still.replace("\"video\":","\"prevent_download\":true,\"video\":")),false));
+        assertThrows(Douyin.Unavailable.class,()->Douyin.parse(POST,sharePage("123456","{\"aweme_id\":\"123456\"}",still),false));
+    }
+    @Test public void coverNameUsesDecodedFormatAndReservesSuffix()throws Exception{
+        assertEquals("Fog - 封面.jpg",Douyin.coverName("Fog","image/jpeg"));
+        assertEquals("Fog - 封面.webp",Douyin.coverName("Fog","image/webp"));
+        String longName=Douyin.coverName("山景🌁".repeat(50),"image/png");
+        assertTrue(longName.endsWith(" - 封面.png"));
+        assertTrue(longName.getBytes(java.nio.charset.StandardCharsets.UTF_8).length<=180);
+        assertThrows(MediaHttp.Problem.class,()->Douyin.coverName("Fog","text/html"));
+    }
+    @Test public void onlyCurrentDouyinPlayerCanOfferItsPoster()throws Exception{
+        MediaFinder finder=new MediaFinder(POST);
+        String frame=new JSONArray().put(new JSONArray().put("https://p3.douyinpic.com/avatar.jpg"))
+            .put(new JSONObject().put("mode","url").put("url","https://v.douyinvod.com/play")
+                .put("width",1080).put("height",720).put("area",800)).put(STILL).toString();
+        finder.collect(frame);MediaPage p=finder.copy();p.matchPoster(true);
+        assertEquals(1,p.images.size());assertEquals(STILL,p.cover.url);
+        finder.collect(frame);MediaPage same=finder.copy();same.matchPoster(true);
+        assertSame(p.cover,same.cover);
+        finder.collect("[[],null,\""+STILL+"\"]");
+        MediaPage idle=finder.copy();idle.matchPoster(true);assertNull(idle.cover);assertTrue(idle.images.isEmpty());
+        MediaFinder other=new MediaFinder("https://example.org/video/123456");
+        other.collect(frame);assertNull(other.copy().cover);
+    }
     static final String HASH="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
     @Test public void publicReleaseOnly()throws Exception{
         assertTrue(Releases.compare("1.10.0","1.9.9")>0);

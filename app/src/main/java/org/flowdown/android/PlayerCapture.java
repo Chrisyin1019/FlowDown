@@ -109,7 +109,7 @@ final class PlayerCapture {
     boolean canSave(MediaPage.Entry e){
         return source!=null&&source.entry==e&&!source.mode.equals("url");
     }
-    void save(MediaPage.Entry selected){
+    void save(MediaPage.Entry selected,Item cover){
         if(active!=null)return;
         if(!canSave(selected)||!a.app.loaded){
             a.app.toast("播放器已切換，請重新選取");return;
@@ -117,10 +117,11 @@ final class PlayerCapture {
         if(source.duration<=0||source.duration>24*3600){
             a.app.toast("請等影片長度載入。直播無法整段儲存");return;
         }
-        active=new Transfer(source);active.start();
+        active=new Transfer(source,cover);active.start();
     }
     private final class Transfer {
         final Source picked;
+        final Item cover;
         final String token=Item.key();
         final Item job=new Item();
         final File dir=new File(a.getCacheDir(),"player-"+job.id);
@@ -132,7 +133,7 @@ final class PlayerCapture {
         int tracks;
         long bytes,total,lastProgress;
         String[] types;
-        Transfer(Source source){picked=source;}
+        Transfer(Source source,Item cover){picked=source;this.cover=cover;}
         void start(){
             LinearLayout form=a.box(false);
             form.addView(a.text("請保持網頁開啟並讓影片繼續播放。儲存時會檢查影片是否完整。",15,R.color.ink,false));
@@ -228,7 +229,12 @@ final class PlayerCapture {
                 job.video=true;job.staged=true;job.total=job.done=payload.length();job.limit=1;
                 main.post(()->{
                     if(active!=this)return;
-                    close();a.submit(job);
+                    close();
+                    if(cover==null)a.submit(job);
+                    else{
+                        cover.name=Links.withSuffix(job.name.replaceFirst("\\.[^.]+$","")," - 封面");
+                        a.submitBatch(java.util.Arrays.asList(job,cover));
+                    }
                 });
             }catch(Exception e){main.post(()->stop("影片缺少完整影像或音訊。請從頭播放，避免跳轉後再儲存"));}
         }

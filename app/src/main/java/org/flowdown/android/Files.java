@@ -46,18 +46,27 @@ final class Files {
         final String uri,name;
         Export(Uri uri,String name){this.uri=uri.toString();this.name=name;}
     }
+    private static String coverName(File file,String name)throws MediaHttp.Problem{
+        android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();
+        bounds.inJustDecodeBounds=true;
+        android.graphics.BitmapFactory.decodeFile(file.getAbsolutePath(),bounds);
+        if(bounds.outWidth<=0||bounds.outHeight<=0||bounds.outMimeType==null)
+            throw new MediaHttp.Problem("收到的封面不是有效圖片，請重新解析作品");
+        return Douyin.coverName(name.replaceFirst(" - 封面$",""),bounds.outMimeType);
+    }
     static Export export(Context c,Item i) throws IOException {
         File root=dir(c,i);
         ArrayList<File> data=new ArrayList<>();
         if(i.mode==0)data.add(new File(root,"payload")); else collect(root,data);
         if(data.isEmpty())throw new IOException();
         String videoName=i.mode==0&&(i.hls||i.video)?VideoFile.check(data.get(0),i.name):null;
+        String imageName=i.mode==0&&i.cover?coverName(data.get(0),i.name):null;
         ContentResolver cr=c.getContentResolver();
         ArrayList<Uri> rows=new ArrayList<>();
         try {
             for(File f:data) {
                 if(!f.isFile() || !f.getCanonicalPath().startsWith(root.getCanonicalPath()+"/"))throw new IOException();
-                String name=videoName!=null?videoName:i.mode==0?i.name:Links.clean(f.getName());
+                String name=videoName!=null?videoName:imageName!=null?imageName:i.mode==0?i.name:Links.clean(f.getName());
                 String ext=name.substring(name.lastIndexOf('.')+1).toLowerCase(Locale.ROOT);
                 String type=ext.equals("apk")?APK:MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
                 if(videoName!=null && ext.equals("ts")){

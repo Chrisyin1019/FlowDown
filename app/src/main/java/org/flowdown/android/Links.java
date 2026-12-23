@@ -74,8 +74,12 @@ final class Links {
         if(n.getBytes(StandardCharsets.UTF_8).length<=180)return n;
         int dot=n.lastIndexOf('.');
         String suffix=dot>0 && n.length()-dot<=17?n.substring(dot):"";
+        return withSuffix(n.substring(0,n.length()-suffix.length()),suffix);
+    }
+    // Reserve room for a trusted suffix even when the UTF-8 title fills the length budget.
+    static String withSuffix(String n,String suffix){
         int budget=180-suffix.getBytes(StandardCharsets.UTF_8).length;
-        end=0;
+        int end=0;
         while(end<n.length()){
             int cp=n.codePointAt(end);
             budget-=cp<128?1:cp<2048?2:cp<65536?3:4;

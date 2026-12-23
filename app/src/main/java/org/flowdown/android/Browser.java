@@ -316,9 +316,7 @@ final class Browser {
                     scanning=false;
                     if(active&&web!=null&&current.equals(web.getUrl())){
                         player.decorate(next);
-                        if(requestedPost.contains("/video/")){
-                            next.images.clear();next.limited=false;
-                        }
+                        next.matchPoster(requestedPost.contains("/video/"));
                         snapshot=next;counts();
                         if(live!=null)live.update(next,manual);
                         manual=false;

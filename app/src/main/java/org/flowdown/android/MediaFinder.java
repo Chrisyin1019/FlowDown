@@ -53,13 +53,15 @@ final class MediaFinder {
             const mime=r.contentType||'';
             if(mime.startsWith('image/')||r.initiatorType==='img')add(r.name,'i',document.baseURI);
           }
-          return [out,window.FlowDownPlayer?null:window[key]?.info()];
+          const poster=/(^|\\.)(ies)?douyin\\.com$/i.test(location.hostname)?window[key]?.poster?.():'';
+          return [out,window.FlowDownPlayer?null:window[key]?.info(),poster];
         })()
         """;
     final MediaPage page;
     private final Set<String> rejected=new LinkedHashSet<>();
-    private MediaPage.Entry fallback;
-    MediaFinder(String url){page=new MediaPage(url);}
+    private MediaPage.Entry fallback,poster;
+    private final String post;
+    MediaFinder(String url){page=new MediaPage(url);post=Douyin.postUrl(url);}
     void failed(String link){
         String clean=MediaHttp.resolve(page.origin,link);
         if(!page.has(clean))return;
@@ -76,10 +78,19 @@ final class MediaFinder {
     }
     void collect(String json){
         page.videos.clear();page.playing="";page.dimensions="";page.paused=false;
+        page.cover=null;
         if(json==null||json.length()>240000)return;
         try{
             JSONArray data=new JSONArray(json),images=data.getJSONArray(0);
             for(int i=0;i<Math.min(images.length(),350);i++)image(images.optString(i));
+            if(post.contains("/video/")){
+                String link=Douyin.poster(data.optString(2,""));
+                if(!link.isEmpty()){
+                    if(poster==null||!poster.url.equals(link))
+                        poster=new MediaPage.Entry(Kind.IMAGE,link,"抖音 "+post.substring(post.lastIndexOf('/')+1));
+                    page.cover=poster;
+                }
+            }
             // Older WebViews lack the frame message API. Use only the actual top-level player.
             var player=data.optJSONObject(1);
             if(player==null||!"url".equals(player.optString("mode")))return;
@@ -92,6 +103,7 @@ final class MediaFinder {
     }
     MediaPage copy(){
         MediaPage copy=new MediaPage(page.origin);
+        copy.cover=page.cover;
         copy.limited=page.limited;copy.playing=page.playing;copy.paused=page.paused;
         copy.images.addAll(page.images);copy.dimensions=page.dimensions;copy.videos.addAll(page.videos);
         return copy;

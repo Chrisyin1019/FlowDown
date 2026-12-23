@@ -213,12 +213,12 @@ public final class MainActivity extends Ui {
         if(value!=null)new Forms(this).add(Links.parse(value),false);
     }
     void submit(Item i){
-        if(i.staged&&i.video)savingPlayer=i.id;
         submitBatch(Collections.singletonList(i));
     }
     void submitBatch(List<Item> batch){
         if(batch.isEmpty())return;
         if(!app.loaded){app.toast("本機儲存尚未就緒");return;}
+        for(Item i:batch)if(i.staged&&i.video)savingPlayer=i.id;
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED
                 && !getPreferences(0).getBoolean("asked",false)){
             getPreferences(0).edit().putBoolean("asked",true).apply();

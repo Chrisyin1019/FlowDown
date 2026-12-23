@@ -33,6 +33,7 @@ final class MediaPage {
     }
     static final int MAX=120;
     final List<Entry> images=new ArrayList<>(),videos=new ArrayList<>();
+    Entry cover;
     private final Set<String> seen=new HashSet<>();
     final String origin;
     String playing="";
@@ -41,6 +42,24 @@ final class MediaPage {
     String base;
     boolean limited,publicPost;
     MediaPage(String url){origin=base=url;}
+    void matchPoster(boolean scopedVideo){
+        if(cover!=null&&(videos.isEmpty()||cover.url.equals(playing)))cover=null;
+        if(scopedVideo||cover!=null){
+            images.clear();limited=false;
+            if(cover!=null)images.add(cover);
+        }
+    }
+    Item job(Entry entry,boolean proxy,int connections,String site){
+        Item i=entry.job(proxy,entry.kind==Kind.IMAGE?1:connections);
+        i.pageOrigin=site;
+        if(publicPost&&i.video){
+            i.name=entry.title;i.autoName=false;i.pageOrigin=WebSession.origin(origin);
+        }else if(entry==cover){
+            i.cover=true;i.autoName=false;i.name=Links.withSuffix(entry.title," - 封面");
+            i.pageOrigin=WebSession.origin(origin);
+        }
+        return i;
+    }
     private static final Pattern VIDEO=Pattern.compile("(?i)\\.(mp4|webm|m4v|mov|mkv|avi|3gp|ogv|flv|mpeg|mpg)$");
     private static final Pattern IMAGE=Pattern.compile("(?i)\\.(png|jpe?g|gif|webp|avif|heic|bmp|svg|jxl|tiff?)$");
     private static final Pattern CSS=Pattern.compile("(?i)url\\(\\s*['\"]?([^'\"()]+)['\"]?\\s*\\)");
