@@ -44,24 +44,34 @@ final class VideoParts {
             }finally{connection(-1);}
         });
     }
+    // Direct videos have a known total. HLS has only a count of segments.
     static void download(File dir,RandomAccessFile data,Playlist.Watch watch,int start,int end,
-                         boolean hls,Fetch fetch,Commit commit)throws IOException{
+                         long total,Fetch fetch,Commit commit)throws IOException{
         if(start>=end)return;
-        int width=Math.min(end-start,Math.min(16,Math.max(1,watch.limit())));
-        VideoParts parts=new VideoParts(watch,hls?end:0,start,data.getFilePointer());
+        ConnectionPlan plan=watch.plan();
+        int target=total==0?plan.playlist(end-start):plan.file(total-data.getFilePointer());
+        int width=Math.min(end-start,target);
+        VideoParts parts=new VideoParts(watch,total==0?end:0,start,data.getFilePointer());
         ExecutorService pool=Executors.newFixedThreadPool(width);
         Deque<Future<File>> pending=new ArrayDeque<>();
-        List<File> slots=new ArrayList<>();
+        File[] slots=new File[width];
+        for(int i=0;i<width;i++)slots[i]=new File(dir,"piece-"+i);
         try{
             int next=start;
-            for(int i=0;i<width;i++){
-                File slot=new File(dir,"piece-"+i);
-                slots.add(slot);
-                pending.add(parts.request(pool,slot,next++,fetch));
-            }
             byte[] buf=new byte[65536];
             for(int i=start;i<end;i++){
                 parts.check();
+                // Grow by at most one worker per committed piece. On the tail let
+                // in-flight requests drain without cancelling or reusing their files.
+                int wanted=width;
+                if(plan.automatic){
+                    int remaining=total==0?plan.playlist(end-i):plan.file(total-data.getFilePointer());
+                    wanted=Math.min(width,Math.min(remaining,1+i-start));
+                }
+                while(next<end && pending.size()<wanted){
+                    File slot=slots[(next-start)%width];
+                    pending.add(parts.request(pool,slot,next++,fetch));
+                }
                 File part=pending.remove().get();
                 parts.check();
                 try(InputStream in=new FileInputStream(part)){
@@ -72,8 +82,6 @@ final class VideoParts {
                 if(!part.delete())throw new IOException();
                 commit.sync(i+1);
                 parts.committed(i+1);
-                parts.check();
-                if(next<end)pending.add(parts.request(pool,part,next++,fetch));
             }
         }catch(ExecutionException ex){
             if(ex.getCause() instanceof IOException failure)throw failure;

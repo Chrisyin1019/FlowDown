@@ -49,6 +49,10 @@ final class Browser {
     private boolean manual;
     private boolean shortPost;
     private String requestedPost="";
+    private ConnectionPlan pagePlan;
+    private ConnectionPlan connections(){
+        return pagePlan!=null?pagePlan:ConnectionPlan.defaults(a.app.settings);
+    }
     private final OnBackPressedCallback onBack=new OnBackPressedCallback(false){
         @Override public void handleOnBackPressed(){
             if(fullscreen!=null)exitVideo();
@@ -149,7 +153,7 @@ final class Browser {
             if(!address.hasFocus()){address.requestFocus();address.setText(text);}
             address.setError("請輸入關鍵字或有效的 HTTP、HTTPS 網址");return;
         }
-        open(link);
+        open(link,null);
     }
     private void cancelEdit(){
         container.requestFocus();
@@ -165,14 +169,14 @@ final class Browser {
             return u.getScheme().toLowerCase(Locale.ROOT)+u.toASCIIString().substring(u.getScheme().length());
         }catch(Exception e){return "";}
     }
-    void open(String value){
-        navigate(value,"");
+    void open(String value,ConnectionPlan plan){
+        navigate(value,"",plan);
     }
-    void openPost(String value){
+    void openPost(String value,ConnectionPlan plan){
         String post=Douyin.postUrl(value);
-        if(!post.isEmpty())navigate(post,post);
+        if(!post.isEmpty())navigate(post,post,plan);
     }
-    private void navigate(String value,String post){
+    private void navigate(String value,String post,ConnectionPlan plan){
         String url=normalize(value);
         shortPost=Links.tiktok(url)&&url.equals(Links.tiktokPlayer(url));
         if(url.isEmpty()){address.requestFocus();address.setText(value);address.setError("請輸入有效的 HTTP 或 HTTPS 網址");return;}
@@ -181,6 +185,8 @@ final class Browser {
         if(web==null){
             try{initWeb();}catch(RuntimeException e){closePage();a.app.toast("無法啟動瀏覽器，請更新 Android System WebView");return;}
         }
+        ConnectionPlan defaults=ConnectionPlan.defaults(a.app.settings);
+        pagePlan=plan!=null && (plan.limit!=defaults.limit||plan.automatic!=defaults.automatic)?plan:null;
         requestedPost=post;
         reset(url);
         home.setVisibility(View.GONE);web.requestFocus();web.loadUrl(url);
@@ -261,7 +267,7 @@ final class Browser {
         }
         if(finder==null||snapshot==null){help();return;}
         if(live!=null)return;
-        MediaPicker picker=new MediaPicker(a,null,"",a.app.settings.optInt("split",8));
+        MediaPicker picker=new MediaPicker(a,null,"",connections());
         live=picker;
         picker.listen(player,()->{manual=true;scanNow();},()->{
             if(live==picker){live=null;manual=false;}
@@ -348,6 +354,7 @@ final class Browser {
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
                 String link=request.getUrl().toString();
+                if(request.isForMainFrame()&&request.hasGesture()&&!request.isRedirect())pagePlan=null;
                 if(shortPost&&request.isForMainFrame()){
                     String playerUrl=Links.tiktokPlayer(link);
                     if(!playerUrl.equals(link)){
@@ -441,9 +448,11 @@ final class Browser {
             if(origin.isEmpty())origin=WebSession.origin(url);
             String link=MediaHttp.resolve(origin,url);
             if(link.isEmpty()){a.app.toast("此連結無法直接下載");return;}
-            final Item job=new Item();job.url=link;job.pageOrigin=origin;job.limit=a.app.settings.optInt("split",8);
+            final Item job=new Item();job.url=link;job.pageOrigin=origin;
             job.hls=MediaPage.kind(link,mime==null?"":mime)==MediaPage.Kind.HLS;
             job.video=job.hls||MediaPage.kind(link,mime==null?"":mime)==MediaPage.Kind.VIDEO;
+            if(job.video)connections().apply(job);
+            else job.limit=1;
             job.autoName=!job.hls;
             job.name=job.hls?Links.clean(Links.name(link).replaceFirst("(?i)\\.m3u8$","")+".ts"):
                     DownloadName.suggest(link,link,disposition,mime);
@@ -479,7 +488,7 @@ final class Browser {
         }
     }
     private void closePage(){
-        cancelEdit();destroy();home.setVisibility(View.VISIBLE);loading=false;requestedPost="";reset("");
+        cancelEdit();destroy();home.setVisibility(View.VISIBLE);loading=false;requestedPost="";pagePlan=null;reset("");
     }
     void destroy(){
         player.destroy();

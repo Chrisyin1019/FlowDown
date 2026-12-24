@@ -19,7 +19,7 @@ final class MediaPicker {
     private final MainActivity a;
     private final AlertDialog parent;
     private final String proxy;
-    private final int connections;
+    private final ConnectionPlan connections;
     private final Set<MediaPage.Entry> selected=new LinkedHashSet<>();
     private final Map<MediaPage.Entry,MaterialCheckBox> visible=new LinkedHashMap<>();
     private final ExecutorService previews=Executors.newFixedThreadPool(2);
@@ -38,7 +38,7 @@ final class MediaPicker {
     private MaterialCheckBox route;
     private boolean userSwitched,interacted;
     private static final int PAGE=12;
-    MediaPicker(MainActivity a,AlertDialog parent,String proxy,int connections){
+    MediaPicker(MainActivity a,AlertDialog parent,String proxy,ConnectionPlan connections){
         this.a=a;this.parent=parent;this.proxy=proxy;this.connections=connections;
     }
     void listen(PlayerCapture player,Runnable rescan,Runnable closed){
@@ -118,7 +118,7 @@ final class MediaPicker {
                                 info.append("\n\n可開啟作品頁，按播放後點下方的「影片」。");
                             form.addView(textButton("開啟作品頁",()->{
                                 wait.setOnDismissListener(null);wait.dismiss();parent.dismiss();
-                                a.browsePost(problem.post);
+                                a.browsePost(problem.post,connections);
                             }),-1,-2);
                             Intent nativePost=postIntent(problem.post);
                             if(nativePost!=null){
@@ -218,7 +218,9 @@ final class MediaPicker {
             }
             List<Item> batch=new ArrayList<>();
             for(MediaPage.Entry e:selected){
-                batch.add(page.job(e,!proxy.isEmpty()||route.isChecked(),connections,site));
+                Item job=page.job(e,!proxy.isEmpty()||route.isChecked(),connections.limit,site);
+                if(job.video)connections.apply(job);
+                batch.add(job);
             }
             submitted=true;dialog.dismiss();if(parent!=null)parent.dismiss();a.submitBatch(batch);
         });
@@ -287,14 +289,14 @@ final class MediaPicker {
                 name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);text.addView(name);a.gap(text,3);
                 boolean playing=e.url.equals(page.playing);
                 String state=playing?(page.paused?"已播放 · ":"播放中 · ")+page.dimensions+" · ":"";
-                TextView meta=a.text(paired&&page.publicPost?"最多 "+connections+" 線":state+e.host(),
+                TextView meta=a.text(paired&&page.publicPost?connections.label():state+e.host(),
                     13,playing?R.color.green:R.color.muted,playing);
                 meta.setMaxLines(2);meta.setEllipsize(TextUtils.TruncateAt.END);text.addView(meta);
                 row.addView(text,a.flex());
                 row.addView(check(e,row),a.d(48),a.d(48));list.addView(row,-1,-2);
                 if(e.buffered)list.addView(a.text("直接儲存播放器中的內容。請保持網頁開啟，暫時不要拖動進度。",14,R.color.muted,false));
                 else if(player!=null){
-                    list.addView(a.text(a.getString(R.string.video_connections,connections),14,R.color.muted,false));
+                    list.addView(a.text(a.getString(R.string.video_connections,connections.label()),14,R.color.muted,false));
                     if(player.canSave(e))list.addView(textButton("改從播放器儲存",()->{
                         if(route.isChecked()){a.app.toast("請先取消下載 Proxy");return;}
                         savePlayer(e);

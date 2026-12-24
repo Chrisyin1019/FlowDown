@@ -19,7 +19,7 @@ public class VideoPartsTest {
         long done;
         volatile boolean pause;
         public void headers(String name,long total,String tag,boolean ranged){}
-        public int limit(){return width;}
+        public ConnectionPlan plan(){return new ConnectionPlan(false,width);}
         public void connections(int active){peak=Math.max(peak,active);}
         public boolean cancelled(){return pause;}
         public void progress(int n,int count,long bytes,long rate){done=bytes;}
@@ -126,6 +126,38 @@ public class VideoPartsTest {
         }
         item.pageOrigin="";assertFalse(item.canRelax());
         item.pageOrigin=WebSession.origin(site);item.staged=true;assertFalse(item.canRelax());
+    }
+    @Test public void autoVideoUsesRemainingSizeNetworkAndManualCap()throws Exception{
+        ConnectionPlan auto=new ConnectionPlan(true,12);
+        for(ConnectionPlan policy:new ConnectionPlan[]{auto,auto.network(true,0,0),new ConnectionPlan(true,1)}){
+            File dir=temp.newFolder();
+            Watch watch=new Watch(){public ConnectionPlan plan(){return policy;}};
+            BrowserFile.download(dir,site+"/clip-multi","",watch,session,true);
+            assertEquals(policy.file(24L*1024*1024),watch.peak);
+            verify(dir);
+        }
+        File single=temp.newFolder();
+        Watch watch=new Watch(){public ConnectionPlan plan(){return auto;}};
+        BrowserFile.download(single,site+"/clip-single","",watch,session,true);
+        assertEquals(1,watch.peak);verify(single);
+    }
+    @Test public void autoPlaylistStartsSingleAndReusesSlotsInOrder()throws Exception{
+        File dir=temp.newFolder();
+        Watch watch=new Watch(){
+            int committed;
+            public ConnectionPlan plan(){return new ConnectionPlan(true,3);}
+            public void connections(int active){
+                super.connections(active);
+                if(committed==0)assertTrue(active<=1);
+            }
+            public void progress(int n,int count,long bytes,long rate){committed=n;super.progress(n,count,bytes,rate);}
+        };
+        assertFalse(Playlist.download(dir,site+"/many.m3u8","",watch,session));
+        assertEquals(3,watch.peak);
+        byte[] data=Files.readAllBytes(new File(dir,"payload").toPath());
+        assertEquals(24*1350*188,data.length);
+        for(int i=0;i<24*1350;i++)assertEquals(i/1350,data[i*188+1]);
+        assertEquals(0,dir.listFiles(f->f.getName().startsWith("piece-")).length);
     }
     @Test public void playlistCommitsOnlyConsecutiveSegments()throws Exception{
         File dir=temp.newFolder();

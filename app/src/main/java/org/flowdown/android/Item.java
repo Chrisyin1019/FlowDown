@@ -17,7 +17,13 @@ final class Item implements Cloneable {
             (state==State.RESTART || state==State.PAUSED || state==State.ERROR);
     }
     int segment, segments;
-    int limit=8, mode, count, map, attempts;
+    int limit=ConnectionPlan.DEFAULT, mode, count, map, attempts;
+    boolean autoSplit;
+    ConnectionPlan plan(){return new ConnectionPlan(autoSplit,limit);}
+    boolean canSetPlan(){
+        return !cloud && !busy && !stopping && !staged && gids==null && mode!=1 && mode!=2
+            && (!streaming() || hls || video) && (state==State.PAUSED||state==State.ERROR||state==State.RESTART);
+    }
     long done, total, speed, next, saved;
     transient long[] gids;
     transient boolean busy, stopping;
@@ -41,7 +47,7 @@ final class Item implements Cloneable {
         return new JSONObject().put("id",id).put("url",url).put("name",name).put("tag",tag).put("pin",pin)
             .put("uri",uri).put("reason",reason).put("rpc",rpc).put("base",base).put("remoteId",remoteId)
             .put("state",state.name()).put("proxy",proxy).put("cloud",cloud).put("submitted",submitted)
-            .put("ranged",ranged).put("staged",staged).put("autoName",autoName).put("limit",limit).put("mode",mode)
+            .put("ranged",ranged).put("staged",staged).put("autoName",autoName).put("limit",limit).put("autoSplit",autoSplit).put("mode",mode)
             .put("hls",hls).put("video",video).put("cover",cover).put("segment",segment).put("segments",segments).put("pageOrigin",pageOrigin)
             .put("videoSplit",true).put("looseResume",looseResume && rangeVideo())
             .put("done",done).put("total",total).put("map",map);
@@ -60,7 +66,9 @@ final class Item implements Cloneable {
         video=o.optBoolean("video",hls);
         cover=o.optBoolean("cover")&&!video&&!hls&&!cloud;
         if(!cloud && http())pageOrigin=o.optString("pageOrigin");
-        limit=o.getInt("limit"); mode=o.getInt("mode"); done=o.getLong("done"); total=o.getLong("total"); map=o.optInt("map");
+        // Existing jobs retain their per-task setting until explicitly changed.
+        new ConnectionPlan(o.optBoolean("autoSplit",false),o.getInt("limit")).apply(this);
+        mode=o.getInt("mode"); done=o.getLong("done"); total=o.getLong("total"); map=o.optInt("map");
         looseResume=rangeVideo() && o.optBoolean("looseResume",false);
         // Before 1.6 these two paths always overwrote the user's split setting with one.
         if(!o.optBoolean("videoSplit")&&limit==1&&streaming()&&(hls||video)&&!staged&&state!=State.DONE)

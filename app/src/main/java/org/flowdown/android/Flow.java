@@ -37,7 +37,7 @@ public final class Flow extends Application {
                 vault=new Vault(this);
                 settings=new JSONObject(vault.read("config","{}"));
                 JSONArray array=new JSONArray(vault.read("queue","[]"));
-                for(int n=0;n<array.length();n++)items.add(new Item(array.getJSONObject(n),settings.optInt("split",8)));
+                for(int n=0;n<array.length();n++)items.add(new Item(array.getJSONObject(n),ConnectionPlan.defaults(settings).limit));
                 publish(); loaded=true;
             } catch(Exception e){
                 unavailable=true; toast("無法解密本機資料，已停止寫入");
@@ -85,6 +85,18 @@ public final class Flow extends Application {
             items.addAll(0,batch);
             if(!save()){items.removeAll(batch);publish();return;}
             main.post(this::start);
+        });
+    }
+    void setPlan(String id,ConnectionPlan plan){
+        loop.execute(()->{
+            for(Item i:items)if(i.id.equals(id)&&i.canSetPlan()){
+                ConnectionPlan old=i.plan();
+                plan.apply(i);
+                if(save())toast("已更新這筆任務的連線設定");
+                else {old.apply(i);publish();}
+                return;
+            }
+            toast("請先暫停這筆下載");
         });
     }
     void replace(String id,String url){
@@ -175,12 +187,19 @@ public final class Flow extends Application {
         }
         dirty=true;
     }
+    private ConnectionPlan networkPlan(Item i){
+        ConnectionPlan plan=i.plan();
+        if(!plan.automatic)return plan;
+        NetworkCapabilities caps=connectivity.getNetworkCapabilities(connectivity.getActiveNetwork());
+        boolean metered=caps==null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
+        return plan.network(metered,caps==null?0:caps.getLinkDownstreamBandwidthKbps(),i.attempts);
+    }
     private void prepare(Item i){
         if(i.staged){export(i);return;}
         String proxy=i.proxy?settings.optString("proxy"):"";
         if(i.proxy && proxy.isEmpty()){i.set(ERROR,"請先設定 Proxy");dirty=true;return;}
         if(i.streaming()){stream(i,proxy);return;}
-        if(!i.http()){launch(i,i.limit,proxy);return;}
+        if(!i.http()){launch(i,networkPlan(i).unprobed(),proxy);return;}
         i.set(PROBING,"");i.busy=true;
         int token=++i.generation;
         String link=i.url,tag=i.tag;
@@ -195,7 +214,8 @@ public final class Flow extends Application {
                     boolean partial=new File(dir,"payload").length()>0;
                     boolean control=new File(dir,"payload.aria2").isFile();
                     int flags=(p.ranges?1:0)|(partial?2:0)|(p.same(i.total,i.tag)?4:0)|(control?8:0);
-                    int count=Engine.plan(i.limit,p.total,flags);
+                    long remaining=p.total<=0?0:p.total-(partial?Math.max(0,i.done):0);
+                    int count=Engine.plan(networkPlan(i).file(remaining),p.total,flags);
                     if(count<0){
                         i.ranged=p.ranges; i.set(RESTART,switch(count){
                             case -1 -> "來源未接受 Range 請求";
@@ -226,6 +246,7 @@ public final class Flow extends Application {
             target->android.webkit.CookieManager.getInstance().getCookie(target));
     }
     private void stream(Item i,String proxy){
+        ConnectionPlan plan=networkPlan(i);
         int token=++i.generation;
         i.busy=true;i.set(PROBING,"");dirty=true;
         io.execute(()->{
@@ -233,7 +254,7 @@ public final class Flow extends Application {
                 WebSession session=i.cover?null:session(i.pageOrigin);
                 BrowserFile.Watch watch=new BrowserFile.Watch(){
                     private volatile int active=1;
-                    public int limit(){return i.limit;}
+                    public ConnectionPlan plan(){return plan;}
                     public void connections(int n){active=n;}
                     public void headers(String name,long total,String tag,boolean ranges){
                         loop.execute(()->{
@@ -388,7 +409,7 @@ public final class Flow extends Application {
                     try{r.status(job.remoteId);}
                     catch(Remote.Rejected ex){
                         if(!ex.missing)throw ex;
-                        r.add(job.remoteId,job.url,job.limit);
+                        r.add(job.remoteId,job.url,job.plan().unprobed());
                     }
                 }
                 if(!action.isEmpty())r.action(job.remoteId,action);

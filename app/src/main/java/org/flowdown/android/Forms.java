@@ -33,6 +33,57 @@ final class Forms {
         s.addOnChangeListener((v,n,t)->label.setText(a.getString(R.string.slider_count,title,(int)n)));
         s.setValue(value);label.setText(a.getString(R.string.slider_count,title,value));f.addView(s,-1,-2);return s;
     }
+    private final class ConnectionControls {
+        final LinearLayout box=a.box(false);
+        final MaterialSwitch auto=new MaterialSwitch(a);
+        final Slider slider=new Slider(a);
+        final TextView title=a.text("",15,R.color.ink,true);
+        final TextView hint=a.text("",14,R.color.muted,false);
+        int autoMax=ConnectionPlan.preference(config,true).limit;
+        int manual=ConnectionPlan.preference(config,false).limit;
+        boolean remote,other;
+        ConnectionControls(ConnectionPlan initial){
+            if(initial.automatic)autoMax=initial.limit;else manual=initial.limit;
+            auto.setText("自動偵測連線數");auto.setTextSize(16);auto.setTextColor(a.col(R.color.ink));
+            auto.setSwitchPadding(a.d(8));auto.setMinHeight(a.d(48));auto.setChecked(initial.automatic);
+            a.gap(box,8);box.addView(auto,-1,-2);
+            box.addView(title,-1,-2);
+            slider.setValueFrom(1);slider.setValueTo(ConnectionPlan.MAX);slider.setStepSize(1);
+            slider.setValue(initial.limit);slider.setLabelFormatter(n->(int)n+" 線");
+            box.addView(slider,-1,-2);
+            hint.setLineSpacing(a.d(2),1);box.addView(hint,-1,-2);
+            auto.setOnCheckedChangeListener((button,enabled)->{
+                slider.setValue(enabled?autoMax:manual);refresh();
+            });
+            slider.addOnChangeListener((v,n,user)->{
+                if(auto.isChecked())autoMax=(int)n;else manual=(int)n;
+                refresh();
+            });
+            refresh();
+        }
+        ConnectionPlan plan(){return new ConnectionPlan(auto.isChecked(),(int)slider.getValue());}
+        void refresh(){
+            ConnectionPlan plan=plan();
+            String label=plan.automatic?"每檔連線上限":"手動連線數";
+            slider.setContentDescription(label);
+            title.setText(a.getString(R.string.connection_count,label,plan.limit));
+            hint.setText(plan.limit==1?"每個檔案只用一條連線。":
+                !plan.automatic?"依指定線數下載，來源不支援分段時使用單線。":
+                remote?"代抓最多 2 線，取回手機時依網路和檔案大小決定。":
+                other?"自動模式最多 2 線。":
+                "小檔用單線，大檔依網路和分段調整。計量網路最多 2 線。");
+        }
+    }
+    void connections(Item job){
+        LinearLayout form=a.box(false);
+        ConnectionControls controls=new ConnectionControls(job.plan());
+        controls.other=!job.http();controls.refresh();
+        form.addView(controls.box,-1,-2);
+        a.gap(form,12);form.addView(a.text("只影響這筆任務，續傳時生效。",14,R.color.muted,false));
+        dlg=a.dialog("調整連線數",form,"儲存",()->{
+            app.setPlan(job.id,controls.plan());dlg.dismiss();
+        });
+    }
     private MaterialCheckBox check(LinearLayout f,String label,boolean checked){
         MaterialCheckBox v=new MaterialCheckBox(a);v.setChecked(checked);v.setText(label);v.setTextSize(16);
         v.setMinHeight(a.d(48));f.addView(v,-1,-2);return v;
@@ -55,12 +106,13 @@ final class Forms {
     void add(String link,boolean remoteTab){
         LinearLayout f=a.box(false);
         EditText url=a.input(f,"下載連結",link,URL);paste(url);
+        ConnectionControls connections=new ConnectionControls(ConnectionPlan.defaults(config));
         var parse=a.button("解析媒體",R.drawable.ic_image,()->{});
         parse.setBackgroundTintList(ColorStateList.valueOf(a.col(R.color.sky)));
         parse.setTextColor(a.col(R.color.deep));parse.setIconTint(ColorStateList.valueOf(a.col(R.color.deep)));
         var browser=a.button("瀏覽器",R.drawable.ic_globe,()->{
             String value=Links.parse(read(url));
-            dlg.dismiss();a.browse(value);
+            dlg.dismiss();a.browse(value,connections.plan());
         });
         LinearLayout media=a.box(true);
         for(var b:new com.google.android.material.button.MaterialButton[]{parse,browser}){
@@ -70,7 +122,7 @@ final class Forms {
         a.gap(f,4);f.addView(media,-1,-2);
         EditText name=a.input(f,"檔名（留空自動命名）","",0);
         EditText pin=a.input(f,"主機指紋（SHA-256）","",0);
-        Slider n=slider(f,"每檔連線上限",config.optInt("split",8),16);
+        f.addView(connections.box,-1,-2);
         MaterialCheckBox proxy=check(f,"使用 Proxy",false);
         MaterialCheckBox cloud=check(f,"交給 VPS 離線下載",remoteTab);
         parse.setOnClickListener(v->{
@@ -82,14 +134,14 @@ final class Forms {
                 if(proxy.isChecked() && route.isEmpty()){app.toast("請先到設定填寫 Proxy");return;}
                 String normalized=u.getScheme().toLowerCase(Locale.ROOT)+u.toASCIIString().substring(u.getScheme().length());
                 if(Links.tiktok(normalized)&&!proxy.isChecked()){
-                    dlg.dismiss();a.browse(Links.tiktokPlayer(normalized));app.toast("在 TikTok 按播放，等畫面出現後點下方的影片");return;
+                    dlg.dismiss();a.browse(Links.tiktokPlayer(normalized),connections.plan());app.toast("在 TikTok 按播放，等畫面出現後點下方的影片");return;
                 }
-                new MediaPicker(a,dlg,route,(int)n.getValue()).start(normalized);
+                new MediaPicker(a,dlg,route,connections.plan()).start(normalized);
             }catch(IllegalArgumentException invalid){bad(url,"請貼上 HTTP 或 HTTPS 網址");}
         });
         TextView hint=a.text("",14,R.color.muted,false);hint.setLineSpacing(a.d(2),1);f.addView(hint);
         var choose=a.button("開啟種子或 Metalink",R.drawable.ic_folder,()->{
-            dlg.dismiss();a.picker.launch(new String[]{"*/*"});
+            dlg.dismiss();a.pickDocument(connections.plan());
         });
         choose.setBackgroundTintList(ColorStateList.valueOf(a.col(R.color.sky)));
         choose.setTextColor(a.col(R.color.deep));choose.setIconTint(ColorStateList.valueOf(a.col(R.color.deep)));
@@ -107,6 +159,10 @@ final class Forms {
             if(dlg!=null && (sftp || value.startsWith("ftp:")))
                 dlg.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
             wrap(pin).setVisibility(sftp?View.VISIBLE:View.GONE);
+            connections.box.setVisibility(bt?View.GONE:View.VISIBLE);
+            connections.remote=cloud.isChecked();
+            connections.other=sftp||value.startsWith("ftp:");
+            connections.refresh();
             cloud.setEnabled(!bt&&!sftp);
             if(bt||sftp)cloud.setChecked(false);
             boolean canProxy=(!bt&&!sftp&&!value.startsWith("ftp:"))||cloud.isChecked();
@@ -129,7 +185,7 @@ final class Forms {
             String input=read(url);
             if(!cloud.isChecked()&&Douyin.accepts(Links.parse(input))){parse.performClick();return;}
             if(!cloud.isChecked()&&!proxy.isChecked()&&Links.tiktok(Links.parse(input))){
-                dlg.dismiss();a.browse(Links.tiktokPlayer(Links.parse(input)));app.toast("請播放這部影片，再點下方的影片");return;
+                dlg.dismiss();a.browse(Links.tiktokPlayer(Links.parse(input)),connections.plan());app.toast("請播放這部影片，再點下方的影片");return;
             }
             Item i=new Item();
             try{
@@ -153,7 +209,7 @@ final class Forms {
             }catch(Exception e){bad(url,"請填寫有效的下載連結");return;}
             String typed=read(name);
             i.name=typed.isEmpty()?Links.name(i.url):Links.clean(typed);
-            i.proxy=proxy.isChecked();i.limit=(int)n.getValue();i.cloud=cloud.isChecked();
+            i.proxy=proxy.isChecked();connections.plan().apply(i);i.cloud=cloud.isChecked();
             i.autoName=typed.isEmpty() && i.http() && !i.cloud;
             if(i.http() && !i.cloud && MediaPage.kind(i.url,"")==MediaPage.Kind.HLS){
                 i.hls=true;i.autoName=false;
@@ -284,15 +340,17 @@ final class Forms {
         }
     }
     void preferences(LinearLayout f){
-        setting(f,"下載佇列","同時 "+config.optInt("parallel",3)+" 筆，每檔最多 "+config.optInt("split",8)+" 線",R.drawable.ic_download,()->{
+        setting(f,"下載佇列","同時 "+config.optInt("parallel",3)+" 筆 · "+ConnectionPlan.defaults(config).label(),R.drawable.ic_download,()->{
             LinearLayout form=a.box(false);
             Slider parallel=slider(form,"同時下載",config.optInt("parallel",3),5);
-            Slider split=slider(form,"每檔連線上限",config.optInt("split",8),16);
+            ConnectionControls connections=new ConnectionControls(ConnectionPlan.defaults(config));
+            form.addView(connections.box,-1,-2);
             a.gap(form,12);
             MaterialCheckBox loose=check(form,"影片寬鬆續傳",config.optBoolean("looseVideoResume",false));
-            TextView hint=a.text("套用到新解析的抖音與瀏覽器影片。即使版本標記或轉址改變也會嘗試接續，影片可能損壞。需支援分段，不適用於 HLS。",14,R.color.muted,false);
+            TextView hint=a.text("新影片的版本或轉址改變時仍嘗試續傳，可能損壞。需支援分段，HLS 除外。",14,R.color.muted,false);
             hint.setLineSpacing(a.d(2),1);form.addView(hint);
-            dlg=a.dialog("下載佇列",form,"儲存",()->save("parallel",(int)parallel.getValue(),"split",(int)split.getValue(),
+            dlg=a.dialog("下載佇列",form,"儲存",()->save("parallel",(int)parallel.getValue(),"split",connections.manual,
+                "autoSplit",connections.auto.isChecked(),"autoSplitMax",connections.autoMax,
                 "looseVideoResume",loose.isChecked()));
         });
         setting(f,"背景下載與通知",(Background.unrestricted(a)?"已停用最佳化":"電池最佳化開啟中")+" · "+

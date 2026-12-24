@@ -111,7 +111,14 @@ public final class MainActivity extends Ui {
             handler.postDelayed(this,450);
         }
     };
-    final ActivityResultLauncher<String[]> picker=registerForActivityResult(new ActivityResultContracts.OpenDocument(),uri->{
+    private ConnectionPlan documentPlan;
+    void pickDocument(ConnectionPlan plan){
+        documentPlan=plan;
+        picker.launch(new String[]{"*/*"});
+    }
+    private final ActivityResultLauncher<String[]> picker=registerForActivityResult(new ActivityResultContracts.OpenDocument(),uri->{
+        ConnectionPlan plan=documentPlan!=null?documentPlan:ConnectionPlan.defaults(app.settings);
+        documentPlan=null;
         if(uri==null)return;
         app.io.execute(()->{
             Item i=new Item();
@@ -125,7 +132,7 @@ public final class MainActivity extends Ui {
                     app.toast("請選擇 .torrent、.meta4 或 .metalink");return;
                 }
                 i.mode=ext.endsWith(".torrent")?2:3;i.name=Links.clean(label.substring(0,label.lastIndexOf('.')));
-                i.limit=app.settings.optInt("split",8);
+                plan.apply(i);
                 try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(Files.meta(this,i))){
                     byte[] buf=new byte[16384];int total=0;
                     for(int n;(n=in.read(buf))!=-1;){
@@ -147,6 +154,8 @@ public final class MainActivity extends Ui {
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
         app=(Flow)getApplication();
+        if(state!=null&&state.containsKey("documentLimit"))
+            documentPlan=new ConnectionPlan(state.getBoolean("documentAuto"),state.getInt("documentLimit"));
         if(state!=null && state.containsKey("installing"))installing=Uri.parse(state.getString("installing",""));
         WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
         root=box(false);root.setBackgroundColor(col(R.color.paper));
@@ -189,6 +198,10 @@ public final class MainActivity extends Ui {
     }
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);state.putInt("tab",tab);
+        if(documentPlan!=null){
+            state.putBoolean("documentAuto",documentPlan.automatic);
+            state.putInt("documentLimit",documentPlan.limit);
+        }
         if(installing!=null)state.putString("installing",installing.toString());
     }
     @Override protected void onResume(){
@@ -227,13 +240,13 @@ public final class MainActivity extends Ui {
         nav.setSelectedItemId(destinations[batch.get(0).tab()]);app.add(batch);
     }
     void settings(){nav.setSelectedItemId(R.id.nav_settings);}
-    void browse(String url){
+    void browse(String url,ConnectionPlan plan){
         nav.setSelectedItemId(R.id.nav_browser);
-        if(browser!=null&&!url.isEmpty())browser.open(url);
+        if(browser!=null&&!url.isEmpty())browser.open(url,plan);
     }
-    void browsePost(String url){
+    void browsePost(String url,ConnectionPlan plan){
         nav.setSelectedItemId(R.id.nav_browser);
-        if(browser!=null)browser.openPost(url);
+        if(browser!=null)browser.openPost(url,plan);
     }
     void downloads(){nav.setSelectedItemId(R.id.nav_local);}
     void fetch(Item i){app.act(i.id,"fetch");nav.setSelectedItemId(R.id.nav_local);}
@@ -434,7 +447,8 @@ public final class MainActivity extends Ui {
         String range=i.hls?"HLS · 依完整分段續傳":i.http()&&!i.cloud && (i.total>0||i.done>0)?(i.ranged?
             i.tag.isEmpty()?"支援分段，缺少版本資訊":"支援分段續傳":"單線下載，無法續傳"):"";
         if(i.looseResume && i.rangeVideo() && i.state!=DONE)range="寬鬆續傳已開啟";
-        info.setText(getString(R.string.info,status(i),amount(i),kind,i.limit,i.proxy?"　Proxy":"",
+        String policy=i.mode==1||i.mode==2?"由 BT 節點決定":i.plan().label();
+        info.setText(getString(R.string.info,status(i),amount(i),kind,policy,i.proxy?"　Proxy":"",
             range.isEmpty()?"":"\n"+range,i.state==DONE?"\n下載／FlowDown":""));
         pieces.bits=i.map;pieces.invalidate();pieces.setVisibility(i.map!=0&&i.state!=DONE?View.VISIBLE:View.GONE);
     }
@@ -448,6 +462,7 @@ public final class MainActivity extends Ui {
         if(i.http() && !i.cloud && !i.streaming() && (i.state==PAUSED || i.state==RESTART || i.state==ERROR) && !i.staged){
             f.addView(button("更新下載連結",R.drawable.ic_paste,()->{detail.dismiss();new Forms(this).replace(i);}));
         }
+        if(i.canSetPlan())f.addView(button("調整連線數",R.drawable.ic_settings,()->{detail.dismiss();new Forms(this).connections(i);}));
         if(i.canRelax())f.addView(button("寬鬆續傳",R.drawable.ic_play,()->{detail.dismiss();resumeVideo(i);}));
         if(i.state==RESTART)f.addView(button("重新檢查續傳",R.drawable.ic_retry,()->{detail.dismiss();app.act(i.id,"resume");}));
         if(i.state==ERROR && !i.staged)f.addView(button("從頭下載",R.drawable.ic_retry,()->{detail.dismiss();restart(i);}));

@@ -73,7 +73,7 @@ final class BrowserFile {
         long base=file.getFilePointer();
         long count=(total-base-1)/PIECE+1;
         if(count>Integer.MAX_VALUE)throw new MediaHttp.Problem("影片分段數過多");
-        VideoParts.download(dir,file,watch,0,(int)count,false,(index,out,worker)->{
+        VideoParts.download(dir,file,watch,0,(int)count,total,(index,out,worker)->{
             long first=base+(long)index*PIECE,stop=Math.min(total,first+PIECE);
             byte[] buffer=new byte[65536];
             // Some CDNs cap even an explicit range. Advance only by bytes actually validated.
@@ -152,7 +152,7 @@ final class BrowserFile {
             if(start>0&&video)checkPart(response);
             Range reply=ranged?range(c,start,known):null;
             long total=ranged?reply.total:Math.max(0,c.getContentLengthLong());
-            boolean split=video&&ranged&&(reply.last+1<total||watch.limit()>1&&total-start>PIECE);
+            boolean split=video&&ranged&&(reply.last+1<total||watch.plan().file(total-start)>1&&total-start>PIECE);
             try(BufferedInputStream in=new BufferedInputStream(c.getInputStream());RandomAccessFile file=new RandomAccessFile(payload,"rw")){
                 String ext="";
                 if(video&&start==0){

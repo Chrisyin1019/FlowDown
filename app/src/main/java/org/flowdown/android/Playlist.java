@@ -78,7 +78,7 @@ final class Playlist {
         return p;
     }
     interface Watch {
-        default int limit(){return 1;}
+        default ConnectionPlan plan(){return new ConnectionPlan(false,1);}
         default void connections(int active){}
         boolean cancelled();
         void progress(int done,int count,long bytes,long speed);
@@ -124,7 +124,7 @@ final class Playlist {
             }
             data.setLength(offset);data.seek(offset);
             watch.progress(index,parts.size(),offset,0);
-            VideoParts.download(dir,data,watch,index,parts.size(),true,(n,out,worker)->{
+            VideoParts.download(dir,data,watch,index,parts.size(),0,(n,out,worker)->{
                 try(MediaHttp c=MediaHttp.open(origin,parts.get(n),proxy,session,0,"");
                     BufferedInputStream in=new BufferedInputStream(c.connection.getInputStream())){
                     long size=c.connection.getContentLengthLong(),received=0;

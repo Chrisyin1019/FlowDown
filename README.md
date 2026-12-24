@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Chrisyin1019/FlowDown/releases/download/v1.7.4/FlowDown-1.7.4.apk"><strong>下載 APK　1.7.4</strong></a>
-  · <a href="https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.7.4">發布說明與校驗碼</a>
+  <a href="https://github.com/Chrisyin1019/FlowDown/releases/download/v1.7.5/FlowDown-1.7.5.apk"><strong>下載 APK　1.7.5</strong></a>
+  · <a href="https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.7.5">發布說明與校驗碼</a>
   · <a href="DEPLOY.md">自架離線代抓</a>
   · <a href="LICENSE">GPL-3.0-only</a>
 </p>
@@ -28,11 +28,21 @@
 
 支援 **Android 10 以上**，同一個 APK 包含 `arm64-v8a` 和 `x86_64`。介面採用繁體中文與 Material Design 3，支援深色模式及自適應圖示。只使用手機下載時，無需註冊或設定伺服器。
 
-1. 從 [GitHub Releases](https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.7.4) 下載 `FlowDown-1.7.4.apk`，在 Android 開啟安裝。已有相同簽章的舊版可直接覆蓋更新。
+1. 從 [GitHub Releases](https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.7.5) 下載 `FlowDown-1.7.5.apk`，在 Android 開啟安裝。已有相同簽章的舊版可直接覆蓋更新。
 2. 點 **下載 → ＋ 新增**，貼上連結。檔名可留空，按 **開始下載**。也可以從其他 App 選 **分享 → FlowDown**。
 3. 點任務右側的按鈕暫停或繼續。點檔名查看進度與續傳狀態，完成後到 **已完成** 開啟檔案。
 
 成品存入 `Download/FlowDown`。移除完成紀錄會保留檔案。下載期間會使用 App 私有暫存，匯出大型檔案時請預留一份成品的額外空間。
+
+### 自動偵測連線數
+
+開啟 **設定 → 下載佇列**。預設同時下載 3 筆，每個檔案開啟「自動偵測連線數」，最多 4 線。關閉自動偵測可指定手動線數。兩種模式各自記住上次儲存的值，範圍都是 1 到 16 線。
+
+- **只改這一筆**　在「新增下載」調整，不影響下一筆。舊任務保留原設定，若要變更，先暫停，點檔名 → **調整連線數 → 儲存**，再按繼續。切換模式不會清除續傳進度。
+- **一般 HTTP(S) 檔案**　開始、重新連線或續傳時檢查網站是否支援 Range。自動模式依剩餘大小決定連線數，4 MiB 以內用 1 線，超過 4 至 16 MiB 用至多 2 線，超過 16 至 64 MiB 用至多 3 線，更大的檔案才會考慮使用 4 線以上。大小未知或不支援 Range 時用單線。
+- **直接影片與 HLS**　自動模式先用單線，成功寫入一段後才逐步增加。直接影片依剩餘大小調整，HLS 依剩餘分段數調整，接近完成時會減少新請求。圖片、封面及直接儲存播放器內容不會開多線。
+- **網路狀況**　每次啟動傳輸時參考 Android 回報的下行頻寬，計量網路自動限制為最多 2 線，重試時降低上限。這是系統估值，不會額外下載測速檔。手動模式仍受來源是否支援分段和可用分段數限制。
+- **其他來源**　FTP、SFTP、Metalink 與 VPS 代抓在自動模式下每檔至多 2 線。從 VPS 取回時重新評估手機網路。BT 節點連線由 aria2 管理。
 
 ### 下載通知與背景執行
 
@@ -49,20 +59,20 @@
 一般 APK 請在 **已完成** 點右側的開啟按鈕，或點檔名選 **安裝 APK**。第一次安裝會引導到 Android 的「安裝未知應用程式」。確認信任檔案後，為 FlowDown 開啟「允許來自這個來源」，返回後再由系統詢問是否安裝。取消不會刪除已下載的檔案。
 
 <details>
-<summary>核對 1.7.4 安裝檔</summary>
+<summary>核對 1.7.5 安裝檔</summary>
 
 將發行頁的 APK 和 `SHA256SUMS` 放在同一個目錄，執行以下指令。
 
 ```sh
 sha256sum -c SHA256SUMS
-apksigner verify --print-certs FlowDown-1.7.4.apk
+apksigner verify --print-certs FlowDown-1.7.5.apk
 ```
 
 | 核對項目 | 預期值 |
 | --- | --- |
 | 套件名稱 | `org.flowdown.android` |
-| APK 大小 | 9,641,415 bytes |
-| APK SHA-256 | `69669c68c647cdf62b13181a8e03a0fb5b7544a71fdf8758d507e1013ec58bc7` |
+| APK 大小 | 9,645,511 bytes |
+| APK SHA-256 | `da829060e54a5def3ba9ebb673ee4cdaf4515ee7b5de7e0a962de58a96f0533d` |
 | 簽章憑證 SHA-256 | `6dec3ec92ee4433463e07382f21b9d2a748b13f5affd7205b2cf88d9dec19afb` |
 
 </details>
@@ -112,7 +122,7 @@ FlowDown 不會讀取其他 App 的播放快取或登入資料。網站沒有提
 3. 點底部媒體數量，確認解析度和網域。清單會即時更新，按右上角的重新整理可立即檢查。
 4. 優先選 **下載**。任務進入佇列後，可以離開瀏覽器。完成後到 **已完成** 點播放，右上角可選其他播放器。
 
-**背景下載**　FlowDown 會嘗試從正在播放的影片元素或對應的 hls.js、Video.js、JW Player 取得單一來源。使用 **設定 → 下載佇列 → 每檔連線上限** 設定 1 到 16 線，預設 8 線。設定會套用於新任務，也會取代舊版瀏覽器影片與 HLS 未完成任務原本固定的單線限制。可另選 HTTP Proxy。
+**背景下載**　FlowDown 會嘗試從正在播放的影片元素或對應的 hls.js、Video.js、JW Player 取得單一來源。新影片沿用 **設定 → 下載佇列** 的連線模式，也可以在「新增下載」先為這一筆選好模式再解析。可另選 HTTP Proxy。
 
 - 網站接受 Range 時，影片可分段同時抓取。遇到單次回應只有幾 MB 的網站，會依伺服器回覆的實際範圍接續。網站忽略 Range 則使用單線。
 - 未加密的 HLS 點播可並行下載分段。依播放順序寫入，完整寫好的連續分段可以續傳。畫面顯示的是目前正在執行的請求數，最後幾段會下降。
@@ -159,7 +169,7 @@ FlowDown 沒有預設代抓站。代抓支援 HTTP、HTTPS 和 FTP。詳見 [ari
 
 | 來源 | 支援與限制 |
 | --- | --- |
-| HTTP、HTTPS | 可選 HTTP Proxy。每檔預設上限 8 線，預設同時 3 筆，可在 **設定 → 下載佇列** 調至 1 到 5 筆。 |
+| HTTP、HTTPS | 可選 HTTP Proxy。每檔預設自動偵測、最多 4 線，預設同時 3 筆，可在 **設定 → 下載佇列** 調至 1 到 5 筆。 |
 | FTP、SFTP | 手機直接連線。FTP 採明文。SFTP 使用網址中的帳密及另填的 SHA-256 主機指紋，支援 OpenSSH 格式或 64 位十六進位。 |
 | BitTorrent | 支援 BT v1 Magnet 和 `.torrent`。會與節點互傳，對方可見 IP。完成後停止做種。 |
 | Metalink | 支援 `.meta4`、`.metalink`。種子和 Metalink 檔案上限 8 MiB，會下載清單中的所有檔案。 |
