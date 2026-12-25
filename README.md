@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Chrisyin1019/FlowDown/releases/download/v1.7.5/FlowDown-1.7.5.apk"><strong>下載 APK　1.7.5</strong></a>
-  · <a href="https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.7.5">發布說明與校驗碼</a>
+  <a href="https://github.com/Chrisyin1019/FlowDown/releases/download/v1.7.6/FlowDown-1.7.6.apk"><strong>下載 APK　1.7.6</strong></a>
+  · <a href="https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.7.6">發布說明與校驗碼</a>
   · <a href="DEPLOY.md">自架離線代抓</a>
   · <a href="LICENSE">GPL-3.0-only</a>
 </p>
@@ -28,11 +28,17 @@
 
 支援 **Android 10 以上**，同一個 APK 包含 `arm64-v8a` 和 `x86_64`。介面採用繁體中文與 Material Design 3，支援深色模式及自適應圖示。只使用手機下載時，無需註冊或設定伺服器。
 
-1. 從 [GitHub Releases](https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.7.5) 下載 `FlowDown-1.7.5.apk`，在 Android 開啟安裝。已有相同簽章的舊版可直接覆蓋更新。
+1. 從 [GitHub Releases](https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.7.6) 下載 `FlowDown-1.7.6.apk`，在 Android 開啟安裝。已有相同簽章的舊版可直接覆蓋更新。
 2. 點 **下載 → ＋ 新增**，貼上連結。檔名可留空，按 **開始下載**。也可以從其他 App 選 **分享 → FlowDown**。
 3. 點任務右側的按鈕暫停或繼續。點檔名查看進度與續傳狀態，完成後到 **已完成** 開啟檔案。
 
-成品存入 `Download/FlowDown`。移除完成紀錄會保留檔案。下載期間會使用 App 私有暫存，匯出大型檔案時請預留一份成品的額外空間。
+成品存入 `Download/FlowDown`。下載期間會使用 App 私有暫存，匯出大型檔案時請預留一份成品的額外空間。
+
+### 移除紀錄與刪除檔案
+
+在 **已完成** 點檔名 → **移除紀錄**。預設只移除紀錄，手機上的檔案會保留。勾選 **同時刪除檔案** 並確認後，會永久刪除這筆下載對應的手機檔案。按「返回」可取消。
+
+多檔任務會顯示檔案數量。若有檔案無法刪除，會保留紀錄供你處理。舊版多檔任務缺少完整清單，只能移除紀錄。移除 VPS 代抓紀錄不會刪除遠端檔案。
 
 ### 自動偵測連線數
 
@@ -59,20 +65,20 @@
 一般 APK 請在 **已完成** 點右側的開啟按鈕，或點檔名選 **安裝 APK**。第一次安裝會引導到 Android 的「安裝未知應用程式」。確認信任檔案後，為 FlowDown 開啟「允許來自這個來源」，返回後再由系統詢問是否安裝。取消不會刪除已下載的檔案。
 
 <details>
-<summary>核對 1.7.5 安裝檔</summary>
+<summary>核對 1.7.6 安裝檔</summary>
 
 將發行頁的 APK 和 `SHA256SUMS` 放在同一個目錄，執行以下指令。
 
 ```sh
 sha256sum -c SHA256SUMS
-apksigner verify --print-certs FlowDown-1.7.5.apk
+apksigner verify --print-certs FlowDown-1.7.6.apk
 ```
 
 | 核對項目 | 預期值 |
 | --- | --- |
 | 套件名稱 | `org.flowdown.android` |
-| APK 大小 | 9,645,511 bytes |
-| APK SHA-256 | `da829060e54a5def3ba9ebb673ee4cdaf4515ee7b5de7e0a962de58a96f0533d` |
+| APK 大小 | 9,649,607 bytes |
+| APK SHA-256 | `2c0c8a96e350eb4b8e68ca64387ecf274997c3e4deb820802afac9e386236fd7` |
 | 簽章憑證 SHA-256 | `6dec3ec92ee4433463e07382f21b9d2a748b13f5affd7205b2cf88d9dec19afb` |
 
 </details>

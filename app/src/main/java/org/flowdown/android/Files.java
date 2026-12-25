@@ -43,8 +43,29 @@ final class Files {
         }
     }
     static final class Export {
-        final String uri,name;
-        Export(Uri uri,String name){this.uri=uri.toString();this.name=name;}
+        final List<String> outputs;
+        final String name;
+        Export(List<Uri> rows,String name){
+            List<String> paths=new ArrayList<>();
+            for(Uri row:rows)paths.add(row.toString());
+            outputs=Collections.unmodifiableList(paths);this.name=name;
+        }
+    }
+    // Only remove the specific MediaStore row exported by this app. Never
+    // search by file name or delete the enclosing folder.
+    static boolean deleteOutput(Context c,String path){
+        ContentResolver cr=c.getContentResolver();
+        Uri row=Uri.parse(path);
+        String[] columns={MediaStore.MediaColumns.OWNER_PACKAGE_NAME,MediaStore.MediaColumns.RELATIVE_PATH};
+        try{
+            try(var cursor=cr.query(row,columns,null,null,null)){
+                if(cursor==null || cursor.getCount()!=1 || !cursor.moveToFirst())return false;
+                String folder=cursor.getString(1);
+                if(!c.getPackageName().equals(cursor.getString(0)) || folder==null ||
+                        !folder.startsWith("Download/FlowDown/"))return false;
+            }
+            return cr.delete(row,null,null)==1;
+        }catch(RuntimeException denied){return false;}
     }
     private static String coverName(File file,String name)throws MediaHttp.Problem{
         android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();
@@ -101,7 +122,7 @@ final class Files {
                     if(cursor!=null && cursor.moveToFirst() && !cursor.isNull(0))saved=cursor.getString(0);
                 }catch(RuntimeException ignored){/* The file is already published. */}
             }
-            return new Export(first,saved);
+            return new Export(rows,saved);
         }catch(Exception problem){
             for(Uri u:rows)try{cr.delete(u,null,null);}catch(Exception ignored){}
             throw new IOException(problem);

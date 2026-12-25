@@ -1,4 +1,5 @@
 <resources>
+    <string name="delete_files">同時刪除 %1$d 個檔案</string>
     <string name="search_engine">搜尋引擎　%1$s</string>
     <string name="media_changed">來源已更換，請重新勾選</string>
     <string name="media_updated">資源已更新</string>

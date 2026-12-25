@@ -107,6 +107,25 @@ public final class Flow extends Application {
             }
         });
     }
+    private void removeFiles(Item i){
+        if(!i.canDeleteFiles()){toast("無法確認檔案，已保留紀錄");return;}
+        i.busy=true;
+        io.execute(()->{
+            List<String> failed=new ArrayList<>();
+            for(String path:i.outputs)if(!Files.deleteOutput(this,path))failed.add(path);
+            loop.execute(()->{
+                i.busy=false;
+                if(failed.isEmpty()){
+                    items.remove(i);discard(i);
+                    if(save())toast("已刪除檔案並移除紀錄");
+                }else{
+                    i.outputs=Collections.unmodifiableList(failed);i.uri=failed.get(0);
+                    save();
+                    toast("有 "+failed.size()+" 個檔案找不到或無法刪除，已保留紀錄");
+                }
+            });
+        });
+    }
     void act(String id,String action){
         loop.execute(()->{
             boolean run=false;
@@ -119,7 +138,11 @@ public final class Flow extends Application {
                     continue;
                 }
                 switch(action){
+                    case "removeFiles":
+                        if(id!=null)removeFiles(i);
+                        return;
                     case "remove":
+                        if(i.state==DONE&&i.busy)continue;
                         if(i.cloud && i.busy){toast("請稍候再移除");continue;}
                         if(i.gids!=null || i.streaming() && i.busy){halt(i,PAUSED);i.reason="正在移除";}
                         else {items.remove(i); discard(i);}
@@ -385,7 +408,7 @@ public final class Flow extends Application {
             try{
                 Files.Export result=Files.export(this,i);
                 loop.execute(()->{
-                    i.uri=result.uri;i.name=result.name;i.staged=false;i.set(DONE,""); i.url=i.pin=i.tag=i.base=i.rpc=i.pageOrigin="";
+                    i.outputs=result.outputs;i.uri=i.outputs.get(0);i.name=result.name;i.staged=false;i.set(DONE,""); i.url=i.pin=i.tag=i.base=i.rpc=i.pageOrigin="";
                     if(save())discard(i);
                 });
             }catch(MediaHttp.Problem e){

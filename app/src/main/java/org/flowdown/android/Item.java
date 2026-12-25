@@ -2,12 +2,20 @@
 package org.flowdown.android;
 
 import org.json.JSONObject;
+import org.json.JSONArray;
 import java.util.*;
 
 final class Item implements Cloneable {
     enum State { QUEUED, PROBING, ACTIVE, WAITING, PAUSED, RESTART, ERROR, SAVING, DONE, REMOTE, READY }
     String id=key(), url="", name="", tag="", pin="", uri="", reason="", rpc="", base="", remoteId=key();
     State state=State.QUEUED;
+    List<String> outputs=Collections.emptyList();
+    boolean canDeleteFiles(){
+        if(state!=State.DONE || cloud || busy || outputs.isEmpty() || !uri.equals(outputs.get(0)))return false;
+        for(String path:outputs)
+            if(!path.matches("content://media/external(?:_primary)?/downloads/[1-9][0-9]*"))return false;
+        return true;
+    }
     boolean proxy, cloud, submitted, ranged, staged, autoName, hls, video, cover, looseResume;
     String pageOrigin="";
     boolean streaming(){return hls || !pageOrigin.isEmpty();}
@@ -45,7 +53,7 @@ final class Item implements Cloneable {
     }
     JSONObject json() throws Exception {
         return new JSONObject().put("id",id).put("url",url).put("name",name).put("tag",tag).put("pin",pin)
-            .put("uri",uri).put("reason",reason).put("rpc",rpc).put("base",base).put("remoteId",remoteId)
+            .put("uri",uri).put("outputs",new JSONArray(outputs)).put("reason",reason).put("rpc",rpc).put("base",base).put("remoteId",remoteId)
             .put("state",state.name()).put("proxy",proxy).put("cloud",cloud).put("submitted",submitted)
             .put("ranged",ranged).put("staged",staged).put("autoName",autoName).put("limit",limit).put("autoSplit",autoSplit).put("mode",mode)
             .put("hls",hls).put("video",video).put("cover",cover).put("segment",segment).put("segments",segments).put("pageOrigin",pageOrigin)
@@ -69,6 +77,15 @@ final class Item implements Cloneable {
         // Existing jobs retain their per-task setting until explicitly changed.
         new ConnectionPlan(o.optBoolean("autoSplit",false),o.getInt("limit")).apply(this);
         mode=o.getInt("mode"); done=o.getLong("done"); total=o.getLong("total"); map=o.optInt("map");
+        JSONArray exported=o.optJSONArray("outputs");
+        if(exported!=null){
+            ArrayList<String> list=new ArrayList<>();
+            for(int n=0;n<exported.length();n++)list.add(exported.optString(n,""));
+            outputs=Collections.unmodifiableList(list);
+        }else if(mode==0 && !uri.isEmpty()){
+            // Legacy torrent and Metalink entries only saved the first URI.
+            outputs=Collections.singletonList(uri);
+        }
         looseResume=rangeVideo() && o.optBoolean("looseResume",false);
         // Before 1.6 these two paths always overwrote the user's split setting with one.
         if(!o.optBoolean("videoSplit")&&limit==1&&streaming()&&(hls||video)&&!staged&&state!=State.DONE)

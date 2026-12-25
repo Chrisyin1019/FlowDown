@@ -452,7 +452,35 @@ public final class MainActivity extends Ui {
             range.isEmpty()?"":"\n"+range,i.state==DONE?"\n下載／FlowDown":""));
         pieces.bits=i.map;pieces.invalidate();pieces.setVisibility(i.map!=0&&i.state!=DONE?View.VISIBLE:View.GONE);
     }
+    private void removeCompleted(Item i){
+        LinearLayout form=box(false);
+        TextView name=text(i.name,16,R.color.ink,true);
+        name.setMaxLines(3);name.setEllipsize(TextUtils.TruncateAt.END);
+        form.addView(name);gap(form,8);
+        var files=new com.google.android.material.checkbox.MaterialCheckBox(this);
+        files.setChecked(false);files.setMinHeight(d(48));files.setTextSize(16);
+        int count=i.outputs.size();
+        files.setText(count>1?getString(R.string.delete_files,count):"同時刪除檔案");
+        if(i.canDeleteFiles())form.addView(files,-1,-2);
+        TextView hint=text(i.canDeleteFiles()?"只移除紀錄，手機上的檔案會保留。":
+            "無法確認完整檔案清單，只會移除紀錄。",14,R.color.muted,false);
+        hint.setLineSpacing(d(2),1);form.addView(hint);
+        pad(form,24,8);
+        ScrollView scroll=new ScrollView(this);scroll.addView(form);
+        var confirm=new MaterialAlertDialogBuilder(this).setTitle("移除下載紀錄？").setView(scroll)
+            .setNegativeButton("返回",null).setPositiveButton("只移除紀錄",
+                (dialog,which)->app.act(i.id,files.isChecked()?"removeFiles":"remove")).show();
+        var action=confirm.getButton(-1);
+        ColorStateList normal=action.getTextColors();
+        files.setOnCheckedChangeListener((v,on)->{
+            hint.setText(on?"將永久刪除這筆下載在手機上的檔案，無法復原。":"只移除紀錄，手機上的檔案會保留。");
+            hint.setTextColor(col(on?R.color.red:R.color.muted));
+            action.setText(on?"刪除檔案和紀錄":"只移除紀錄");
+            action.setTextColor(on?ColorStateList.valueOf(col(R.color.red)):normal);
+        });
+    }
     private void details(Item i){
+        if(i.state==DONE&&i.busy){app.toast("正在刪除檔案");return;}
         focus=i.id;LinearLayout f=box(false);
         info=text("",16,R.color.ink,false);info.setLineSpacing(d(6),1);f.addView(info);gap(f,14);
         pieces=new Pieces();f.addView(pieces,-1,d(22));gap(f,12);
@@ -469,6 +497,7 @@ public final class MainActivity extends Ui {
         if(i.state!=SAVING){
             var del=button(i.state==DONE||i.cloud?"移除紀錄":"取消下載",0,()->{
                 detail.dismiss();
+                if(i.state==DONE&&!i.cloud){removeCompleted(i);return;}
                 new MaterialAlertDialogBuilder(this).setTitle("移除這筆任務？")
                   .setMessage(i.cloud?"只移除手機紀錄，VPS 任務與檔案會保留。":i.state==DONE?"下載的檔案會保留。":"未完成的資料會一同刪除。")
                   .setNegativeButton("返回",null).setPositiveButton("移除",(v,w)->app.act(i.id,"remove")).show();
