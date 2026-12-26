@@ -29,8 +29,12 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             n = int(path[6:-3])
             block = (bytes([0x47,n])+bytes(186))*1350
             time.sleep(.04 if n%4==0 else .005)
-        if path == 'player':
-            if self.headers.get('Range') != 'bytes=0-':
+        status = re.fullmatch(r'player-status-(400|401|403|405|408|416|500|501|502|503|504)',path)
+        if path == 'player' or status:
+            if status and self.headers.get('Range'):
+                self.send_error(int(status[1]))
+                return
+            if not status and self.headers.get('Range') != 'bytes=0-':
                 self.send_error(400)
                 return
             block = b'\x00\x00\x00\x20ftypisom' + bytes(500)
@@ -39,11 +43,16 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         elif path in ('vod.m3u8','untitled'):
             block=b'#EXTM3U\n#EXTINF:1,\n1.ts\n#EXTINF:1,\n2.ts\n#EXT-X-ENDLIST\n'
         elif path in ('1.ts','2.ts'):
+            if path=='2.ts' and self.headers.get('Cookie')=='fixture=busy':
+                self.send_error(503)
+                return
             block=bytes([0x47,int(path[0])])+bytes(186)
         if re.fullmatch(r'[0-9a-f]{32}\.bin',path) and base:
             block = (base/path).read_bytes()
         if path.startswith('small') or path=='plain-named':
             block = data[:524288]
+        if path in ('plain-video-sized','plain-video-unknown'):
+            block = b'\x00\x00\x00\x20ftypisom' + data[12:524288]
         start, end = 0, len(block)-1
         value = self.headers.get('Range', '')
         print(time.time(), self.path, value, self.headers.get('If-Range',''), flush=True)
@@ -76,7 +85,8 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             self.send_header('Content-Range',f'bytes {pos}-{end}/{len(block)}')
         else:
             self.send_response(200)
-        self.send_header('Content-Length',str(end-start+1))
+        if path!='plain-video-unknown':
+            self.send_header('Content-Length',str(end-start+1))
         if path == 'player':
             # Deliberately wrong MIME. Only the response body can identify a playlist.
             self.send_header('Content-Type','application/vnd.apple.mpegurl')
@@ -89,7 +99,7 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             self.send_header('Content-Type','application/zip')
         if path=='clip-rotating':
             self.send_header('ETag','"edge-%d"' % time.monotonic_ns())
-        elif path!='clip-untagged':
+        elif path not in ('clip-untagged','plain-video-sized','plain-video-unknown'):
             self.send_header('ETag','"fixture2"' if path.startswith('changed') or path=='clip-replaced' and start else '"fixture1"')
         self.end_headers()
         try:

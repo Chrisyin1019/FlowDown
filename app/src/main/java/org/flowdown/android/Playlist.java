@@ -110,6 +110,19 @@ final class Playlist {
         }
         throw new Problem("影片清單層數過多");
     }
+    // In-flight bytes may include several uncommitted segments. Only this
+    // checkpoint will be kept when append() opens the file again.
+    static void restoreProgress(File dir,Item item){
+        item.done=0;item.segment=0;
+        try(DataInputStream in=new DataInputStream(new FileInputStream(new File(dir,"segments")))){
+            in.readFully(new byte[32]); // SHA-256 of the playlist, verified again by append()
+            int index=in.readInt();long offset=in.readLong();
+            if(index>0 && (item.segments==0 || index<=item.segments)
+                    && offset>0 && offset<=new File(dir,"payload").length()){
+                item.segment=index;item.done=offset;
+            }
+        }catch(IOException missing){/* No durable segment yet. */}
+    }
     private void append(File dir,String origin,String proxy,Watch watch,WebSession session)throws IOException{
         if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException();
         File checkpoint=new File(dir,"segments"),tmp=new File(dir,"segments.new");

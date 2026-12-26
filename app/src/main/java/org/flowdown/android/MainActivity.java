@@ -346,7 +346,7 @@ public final class MainActivity extends Ui {
             case PROBING -> i.hls?"讀取影片清單":"檢查續傳支援";
             case ACTIVE,REMOTE -> (i.state==REMOTE?"VPS　":"")+bytes(i.speed)+"/s　"+i.count+" 線";
             case SAVING -> "正在存入下載資料夾";
-            case DONE -> "已完成";
+            case DONE -> i.busy?"正在刪除檔案":"已完成";
             case PAUSED -> i.stopping?"正在暫停":"已暫停";
             case READY -> "可取回手機";
             case RESTART,ERROR -> i.reason;
@@ -391,7 +391,8 @@ public final class MainActivity extends Ui {
             act.setImageResource(i.state==DONE?(video(i)?R.drawable.ic_play:R.drawable.ic_open):i.state==READY?R.drawable.ic_download:
                 error?R.drawable.ic_retry:i.state==PAUSED?R.drawable.ic_play:R.drawable.ic_pause);
             act.setContentDescription(i.state==DONE?(video(i)?"播放 "+i.name:"開啟"):i.state==READY?"取回手機":error?"重試":i.state==PAUSED?"繼續":"暫停");
-            act.setEnabled(!i.stopping && i.state!=SAVING);
+            line.setEnabled(i.state!=DONE || !i.busy);
+            act.setEnabled(line.isEnabled() && !i.stopping && i.state!=SAVING);
             act.setAlpha(act.isEnabled()?1f:.45f);
         }
     }
@@ -500,7 +501,7 @@ public final class MainActivity extends Ui {
                 if(i.state==DONE&&!i.cloud){removeCompleted(i);return;}
                 new MaterialAlertDialogBuilder(this).setTitle("移除這筆任務？")
                   .setMessage(i.cloud?"只移除手機紀錄，VPS 任務與檔案會保留。":i.state==DONE?"下載的檔案會保留。":"未完成的資料會一同刪除。")
-                  .setNegativeButton("返回",null).setPositiveButton("移除",(v,w)->app.act(i.id,"remove")).show();
+                  .setNegativeButton("返回",null).setPositiveButton("移除",(v,w)->app.act(i.id,i.cloud?"remove":"cancel")).show();
             });
             del.setBackgroundTintList(ColorStateList.valueOf(col(R.color.sheet)));del.setTextColor(col(R.color.red));f.addView(del);
         }

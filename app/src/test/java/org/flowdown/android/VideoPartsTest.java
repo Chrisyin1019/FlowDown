@@ -52,6 +52,93 @@ public class VideoPartsTest {
         BrowserFile.download(dir,site+"/clip-single","",watch,session,true);
         assertEquals(1,watch.peak);verify(dir);
     }
+    @Test public void completeUntaggedStreamRecoversLocallyBeforeExport()throws Exception{
+        WebSession offline=new WebSession(site,"Test",url->{throw new AssertionError("Unexpected request");});
+        for(String path:new String[]{"plain-video-sized","plain-video-unknown"}){
+            File dir=temp.newFolder(),payload=new File(dir,"payload");
+            String url=site+"/"+path;
+            Watch initial=new Watch(){
+                public void headers(String name,long total,String tag,boolean ranged){
+                    assertEquals(path.endsWith("unknown")?0:524288,total);
+                    assertEquals("",tag);assertFalse(ranged);
+                }
+            };
+            BrowserFile.download(dir,url,"",initial,session,true);
+            assertEquals(524288,BrowserFile.savedBytes(dir));
+            Watch restored=new Watch();
+            BrowserFile.download(dir,url,"",restored,offline,true);
+            assertEquals(524288,restored.done);
+            try(RandomAccessFile file=new RandomAccessFile(payload,"rw")){file.setLength(524287);}
+            assertEquals(0,BrowserFile.savedBytes(dir));
+            assertThrows(Playlist.Changed.class,()->BrowserFile.download(dir,url,"",restored,offline,true));
+        }
+    }
+    @Test public void interruptedUntaggedStreamStillRequiresValidation()throws Exception{
+        WebSession offline=new WebSession(site,"Test",url->{throw new AssertionError("Unexpected request");});
+        for(String path:new String[]{"plain-video-sized","plain-video-unknown"}){
+            File dir=temp.newFolder(),payload=new File(dir,"payload");
+            String url=site+"/"+path;
+            Watch stop=new Watch(){public boolean cancelled(){return payload.length()>0;}};
+            assertThrows(InterruptedIOException.class,()->BrowserFile.download(dir,url,"",stop,session,true));
+            long saved=payload.length();
+            assertTrue(saved>0&&saved<524288);
+            try(FileOutputStream extra=new FileOutputStream(payload,true)){extra.write(0);}
+            assertEquals(saved,BrowserFile.savedBytes(dir));
+            assertThrows(Playlist.Changed.class,()->BrowserFile.download(dir,url,"",new Watch(),offline,true));
+            assertEquals(saved,BrowserFile.savedBytes(dir));
+        }
+    }
+    @Test public void initialVideoRangeRejectionFallsBackOnceToPlainGet()throws Exception{
+        for(int status:new int[]{400,405,416,501}){
+            int[] requests={0};
+            WebSession local=new WebSession(site,"Test",url->{requests[0]++;return null;});
+            File dir=temp.newFolder();Watch watch=new Watch();
+            BrowserFile.download(dir,site+"/player-status-"+status,"",watch,local,true);
+            assertEquals(2,requests[0]);assertEquals(1,watch.peak);
+            assertEquals(512,new File(dir,"payload").length());
+        }
+    }
+    @Test public void noPlainGetForDeniedAccessBoundedRangesOrResume()throws Exception{
+        for(int status:new int[]{401,403}){
+            String url=site+"/player-status-"+status;
+            assertThrows(MediaHttp.Problem.class,()->MediaHttp.open(url,url,"",session,0,"",true));
+        }
+        String refused=site+"/player-status-416";
+        assertThrows(MediaHttp.Problem.class,()->MediaHttp.open(refused,refused,"",session,0,"",true,127));
+        int[] requests={0};
+        WebSession local=new WebSession(site,"Test",url->{requests[0]++;return null;});
+        assertThrows(Playlist.Changed.class,()->MediaHttp.open(refused,refused,"",local,128,"",true));
+        assertEquals(1,requests[0]);
+    }
+    @Test public void plainGetRetryCannotRegainSessionTrust()throws Exception{
+        java.net.URL target=new java.net.URL(site);
+        String origin=new java.net.URL(target.getProtocol(),target.getHost(),1,"/").toString();
+        WebSession local=new WebSession(site,"Test",url->{throw new AssertionError("Unexpected cookie lookup");});
+        try(MediaHttp result=MediaHttp.open(origin,site+"/player-status-416","",local,0,"",true)){
+            assertEquals(512,result.read(512).length);
+        }
+    }
+    @Test public void transientVideoErrorsReachTransferRetryPolicy()throws Exception{
+        for(int status:new int[]{408,500,502,503,504}){
+            String url=site+"/player-status-"+status;
+            IOException failure=assertThrows(IOException.class,()->MediaHttp.open(url,url,"",session,0,"",true));
+            assertEquals(IOException.class,failure.getClass());
+            assertEquals("HTTP "+status,failure.getMessage());
+        }
+    }
+    @Test public void transientPlaylistErrorResumesFromCommittedSegment()throws Exception{
+        File dir=temp.newFolder();Watch watch=new Watch();watch.width=1;
+        String url=site+"/vod.m3u8";
+        WebSession busy=new WebSession(site,"Test",link->"fixture=busy");
+        IOException failure=assertThrows(IOException.class,()->Playlist.download(dir,url,"",watch,busy));
+        assertEquals(IOException.class,failure.getClass());
+        assertEquals("HTTP 503",failure.getMessage());
+        File payload=new File(dir,"payload");
+        assertEquals(188,payload.length());
+        assertFalse(Playlist.download(dir,url,"",watch,session));
+        byte[] data=Files.readAllBytes(payload.toPath());
+        assertEquals(376,data.length);assertEquals(1,data[1]);assertEquals(2,data[189]);
+    }
     @Test public void hostChoosesItsOwnRangeEnd()throws Exception{
         File dir=temp.newFolder();Watch watch=new Watch();
         BrowserFile.download(dir,site+"/clip-fixed","",watch,session,true);
@@ -170,6 +257,10 @@ public class VideoPartsTest {
         assertThrows(InterruptedIOException.class,()->Playlist.download(dir,url,"",stop,session));
         File file=new File(dir,"payload");
         assertEquals(5*1350*188,file.length());
+        try(FileOutputStream tail=new FileOutputStream(file,true)){tail.write(new byte[127]);}
+        Item item=new Item();item.done=file.length();item.segments=24;
+        Playlist.restoreProgress(dir,item);
+        assertEquals(5,item.segment);assertEquals(5*1350*188,item.done);
         Watch again=new Watch();
         assertFalse(Playlist.download(dir,url,"",again,session));
         assertEquals(4,again.peak);

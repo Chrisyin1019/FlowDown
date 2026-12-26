@@ -111,6 +111,27 @@ final class BrowserFile {
         java.nio.file.Files.move(next.toPath(),new File(dir,"offset").toPath(),
             StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
     }
+    private record Offset(long start,long total,String validator) {}
+    private static Offset readOffset(File dir,File payload)throws IOException{
+        File mark=new File(dir,"offset");
+        long length=payload.length();
+        if(!mark.isFile()){
+            if(length>0)throw new Playlist.Changed();
+            return new Offset(0,0,"");
+        }
+        try(DataInputStream in=new DataInputStream(new FileInputStream(mark))){
+            long start=in.readLong(),total=in.readLong();
+            String tag=in.readUTF();
+            if(start<0||start>length||total<0||total>0&&start>total||start>0&&start==total&&length!=total)
+                throw new Playlist.Changed("暫存長度與續傳紀錄不符");
+            return new Offset(start,total,tag);
+        }catch(EOFException|UTFDataFormatException damaged){throw new Playlist.Changed();}
+    }
+    // Use only the committed prefix. Cancellation can leave a partial piece in payload.
+    static long savedBytes(File dir){
+        try{return readOffset(dir,new File(dir,"payload")).start;}
+        catch(IOException invalid){return 0;}
+    }
     static void download(File dir,String url,String proxy,Watch watch,WebSession session)throws IOException{
         download(dir,url,proxy,watch,session,false);
     }
@@ -120,22 +141,16 @@ final class BrowserFile {
     static void download(File dir,String url,String proxy,Watch watch,WebSession session,boolean video,boolean looseResume)throws IOException{
         boolean loose=video && looseResume;
         if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException();
-        File payload=new File(dir,"payload"),mark=new File(dir,"offset");
-        long start=0,known=0;
-        String old="";
-        if(mark.isFile()){
-            try(DataInputStream in=new DataInputStream(new FileInputStream(mark))){
-                start=in.readLong();known=in.readLong();old=in.readUTF();
-                if(start<0 || start>payload.length() || known<0 || start>known && (known!=0 || !loose))
-                    throw new Playlist.Changed("暫存長度與續傳紀錄不符");
-                if(start>0 && !loose && old.isEmpty())throw new Playlist.Changed("網站沒有提供檔案版本標記");
-            }catch(EOFException damaged){throw new Playlist.Changed();}
-        }else if(payload.length()>0)throw new Playlist.Changed();
+        File payload=new File(dir,"payload");
+        Offset saved=readOffset(dir,payload);
+        long start=saved.start,known=saved.total;
+        String old=saved.validator;
         if(watch.cancelled())throw new InterruptedIOException();
         if(start>0&&start==known){
-            if(payload.length()!=known)throw new Playlist.Changed();
             watch.progress(0,0,start,0);return;
         }
+        if(start>0&&!loose&&old.isEmpty())throw new Playlist.Changed("網站沒有提供檔案版本標記");
+        if(start>0&&!loose&&known==0)throw new Playlist.Changed("網站沒有提供檔案總長度");
         if(loose&&start>0){
             checkJoin(payload,start,known,url,proxy,watch,session);
             if(watch.cancelled())throw new InterruptedIOException();
@@ -208,7 +223,7 @@ final class BrowserFile {
                 }
                 try{
                     while(true){
-                        if(watch.cancelled())throw new InterruptedIOException();
+                        if((total==0||offset!=total)&&watch.cancelled())throw new InterruptedIOException();
                         int count=in.read(buf);
                         if(count<0)break;
                         if(total>0 && count>total-offset)throw new Playlist.Changed();
@@ -223,12 +238,13 @@ final class BrowserFile {
                         }
                     }
                     if(offset==0 || total>0 && offset!=total)throw new EOFException();
-                    file.getFD().sync();
-                    watch.progress(0,0,offset,0);
                 }catch(IOException failure){
                     if(offset>start && offset!=total)checkpoint(dir,file,total,tag);
                     throw failure;
                 }
+                // At a clean EOF the observed size is final even without Content-Length.
+                checkpoint(dir,file,offset,tag);
+                watch.progress(0,0,offset,0);
             }
         }
     }

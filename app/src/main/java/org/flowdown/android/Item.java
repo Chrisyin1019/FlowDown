@@ -10,7 +10,18 @@ final class Item implements Cloneable {
     String id=key(), url="", name="", tag="", pin="", uri="", reason="", rpc="", base="", remoteId=key();
     State state=State.QUEUED;
     List<String> outputs=Collections.emptyList();
+    Map<String,OutputInfo> outputInfo=Collections.emptyMap();
+    OutputInfo expected(String path){
+        // Old single downloads already store the actual name and completed length.
+        return mode==0 ? new OutputInfo(OutputInfo.ROOT,name,done) : outputInfo.get(path);
+    }
+    boolean canRemove(boolean cancel){
+        if(cloud)return !cancel && !busy;
+        return cancel ? state!=State.DONE && state!=State.SAVING : state==State.DONE && !busy;
+    }
     boolean canDeleteFiles(){
+        if(mode==0 && outputs.size()!=1)return false;
+        if(mode!=0 && !outputInfo.keySet().containsAll(outputs))return false;
         if(state!=State.DONE || cloud || busy || outputs.isEmpty() || !uri.equals(outputs.get(0)))return false;
         for(String path:outputs)
             if(!path.matches("content://media/external(?:_primary)?/downloads/[1-9][0-9]*"))return false;
@@ -39,7 +50,7 @@ final class Item implements Cloneable {
     static String key(){ return UUID.randomUUID().toString().replace("-",""); }
     boolean http(){return url.startsWith("http:") || url.startsWith("https:");}
     boolean runnable(){return state==State.QUEUED || state==State.WAITING || state==State.PROBING || state==State.ACTIVE;}
-    boolean work(){return runnable() || state==State.SAVING || gids!=null || busy;}
+    boolean work(){return runnable() || state==State.SAVING || gids!=null || (busy && state!=State.DONE);}
     int tab(){return state==State.DONE?2:cloud?1:0;}
     Item copy(){ try{return (Item)clone();}catch(Exception e){throw new AssertionError(e);} }
     void set(State s,String message){
@@ -52,7 +63,9 @@ final class Item implements Cloneable {
         set(State.QUEUED,"");
     }
     JSONObject json() throws Exception {
-        return new JSONObject().put("id",id).put("url",url).put("name",name).put("tag",tag).put("pin",pin)
+        JSONObject exported=new JSONObject();
+        for(String path:outputs)if(outputInfo.containsKey(path))exported.put(path,outputInfo.get(path).json());
+        return new JSONObject().put("outputInfo",exported).put("id",id).put("url",url).put("name",name).put("tag",tag).put("pin",pin)
             .put("uri",uri).put("outputs",new JSONArray(outputs)).put("reason",reason).put("rpc",rpc).put("base",base).put("remoteId",remoteId)
             .put("state",state.name()).put("proxy",proxy).put("cloud",cloud).put("submitted",submitted)
             .put("ranged",ranged).put("staged",staged).put("autoName",autoName).put("limit",limit).put("autoSplit",autoSplit).put("mode",mode)
@@ -82,6 +95,15 @@ final class Item implements Cloneable {
             ArrayList<String> list=new ArrayList<>();
             for(int n=0;n<exported.length();n++)list.add(exported.optString(n,""));
             outputs=Collections.unmodifiableList(list);
+            JSONObject info=o.optJSONObject("outputInfo");
+            if(info!=null && mode!=0){
+                Map<String,OutputInfo> map=new HashMap<>();
+                for(String path:outputs){
+                    JSONObject row=info.optJSONObject(path);
+                    if(row!=null)map.put(path,new OutputInfo(row));
+                }
+                outputInfo=Collections.unmodifiableMap(map);
+            }
         }else if(mode==0 && !uri.isEmpty()){
             // Legacy torrent and Metalink entries only saved the first URI.
             outputs=Collections.singletonList(uri);

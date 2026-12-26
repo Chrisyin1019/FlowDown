@@ -56,7 +56,8 @@ final class MediaHttp implements Closeable {
     }
     static MediaHttp open(String origin,String link,String proxy,WebSession session,long offset,String validator,boolean video,long last) throws IOException {
         boolean trusted=session!=null && session.matches(origin);
-        for(int hop=0;hop<7;hop++){
+        boolean requestRange=video||offset>0;
+        for(int hop=0;hop<7;){
             if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
             String resolved=resolve(origin,link);
             if(resolved.isEmpty())throw new Problem("需要有效的 HTTP 或 HTTPS 網址");
@@ -76,7 +77,7 @@ final class MediaHttp implements Closeable {
                     if(video && hop==0&&!trusted&&session.site.startsWith("https:")&&resolved.startsWith("https:"))
                         c.setRequestProperty("Referer",session.site);
                 }
-                if(video||offset>0){
+                if(requestRange){
                     c.setRequestProperty("Range","bytes="+offset+"-"+(last<0?"":Long.toString(last)));
                     if(!validator.isEmpty())c.setRequestProperty("If-Range",validator);
                 }
@@ -84,13 +85,23 @@ final class MediaHttp implements Closeable {
                 if(code==301||code==302||code==303||code==307||code==308){
                     link=resolve(resolved,c.getHeaderField("Location"));
                     if(link.isEmpty())throw new Problem("無法安全開啟轉址");
+                    hop++;
                     continue;
                 }
                 if(code==401||code==403)throw new Problem("網站拒絕存取，可能需要登入");
+                // Retry only the initial open-ended video request. Keep this hop's trust
+                // boundary, and never turn a resume, join check or piece into a full GET.
+                if(requestRange&&video&&offset==0&&last<0&&validator.isEmpty()&&
+                        (code==400||code==405||code==416||code==501)){
+                    requestRange=false;
+                    continue;
+                }
+                // Flow applies bounded backoff to I/O failures, including HLS pieces.
+                if(code==408||code==500||code==502||code==503||code==504)throw new IOException("HTTP "+code);
                 if(offset>0&&code==412&&!validator.isEmpty())throw new Playlist.Changed("網站未接受原本的版本標記");
                 if(offset>0 && (code==200||code==416))
                     throw new Playlist.Changed(code==200?"網站未接受續傳，已保留進度":"網站拒絕指定範圍，已保留進度");
-                if(code!=(offset>0?206:200)&&!(video&&offset==0&&code==206))throw new Problem("網站回應 HTTP "+code);
+                if(code!=(offset>0?206:200)&&!(requestRange&&offset==0&&code==206))throw new Problem("網站回應 HTTP "+code);
                 MediaHttp result=new MediaHttp(c);
                 keep=true;return result;
             }finally{if(!keep)c.disconnect();}

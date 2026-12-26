@@ -109,10 +109,10 @@ public final class Flow extends Application {
     }
     private void removeFiles(Item i){
         if(!i.canDeleteFiles()){toast("無法確認檔案，已保留紀錄");return;}
-        i.busy=true;
+        i.busy=true;publish();
         io.execute(()->{
             List<String> failed=new ArrayList<>();
-            for(String path:i.outputs)if(!Files.deleteOutput(this,path))failed.add(path);
+            for(String path:i.outputs)if(!Files.deleteOutput(this,path,i.expected(path)))failed.add(path);
             loop.execute(()->{
                 i.busy=false;
                 if(failed.isEmpty()){
@@ -121,7 +121,7 @@ public final class Flow extends Application {
                 }else{
                     i.outputs=Collections.unmodifiableList(failed);i.uri=failed.get(0);
                     save();
-                    toast("有 "+failed.size()+" 個檔案找不到或無法刪除，已保留紀錄");
+                    toast("有 "+failed.size()+" 個檔案已變更或無法刪除，已保留紀錄");
                 }
             });
         });
@@ -130,7 +130,7 @@ public final class Flow extends Application {
         loop.execute(()->{
             boolean run=false;
             for(Item i:new ArrayList<>(items)){
-                if(id==null && i.cloud)continue;
+                if(id==null && i.cloud && !(action.equals("pause") && Remote.canPauseLocally(i)))continue;
                 if(id!=null && !id.equals(i.id))continue;
                 if(i.state==SAVING||i.stopping)continue;
                 if(i.cloud && i.submitted && (action.equals("pause")||action.equals("resume")&&i.state==PAUSED)){
@@ -142,8 +142,10 @@ public final class Flow extends Application {
                         if(id!=null)removeFiles(i);
                         return;
                     case "remove":
-                        if(i.state==DONE&&i.busy)continue;
-                        if(i.cloud && i.busy){toast("請稍候再移除");continue;}
+                    case "cancel":
+                        if(id==null || !i.canRemove(action.equals("cancel"))){
+                            toast("任務狀態已變更，請重新選擇");continue;
+                        }
                         if(i.gids!=null || i.streaming() && i.busy){halt(i,PAUSED);i.reason="正在移除";}
                         else {items.remove(i); discard(i);}
                         break;
@@ -312,16 +314,15 @@ public final class Flow extends Application {
                 }
                 boolean mp4=i.hls && Playlist.download(dir,i.url,proxy,watch,session,initial);
                 loop.execute(()->{
-                    if(finishStream(i,token))return;
+                    if(finishStream(i,token,true))return;
                     i.total=i.done;i.staged=true;
                     if(i.hls)i.name=Links.clean(i.name.replaceFirst("(?i)\\.(ts|mp4|m3u8)$","")+(mp4?".mp4":".ts"));
                     export(i);
                 });
             }catch(Exception error){
                 loop.execute(()->{
-                    if(finishStream(i,token))return;
+                    if(finishStream(i,token,false))return;
                     if(error instanceof Playlist.Changed){
-                        if(i.rangeVideo())i.done=new File(Files.dir(this,i),"payload").length();
                         i.set(RESTART,i.hls?"影片清單已變更，無法安全續傳":
                             error.getMessage()!=null?error.getMessage():i.looseResume?"影片範圍或長度不符，已保留進度":"來源已變更或不支援安全續傳");
                     }
@@ -331,7 +332,12 @@ public final class Flow extends Application {
             }
         });
     }
-    private boolean finishStream(Item i,int token){
+    private boolean finishStream(Item i,int token,boolean complete){
+        if(!complete || i.generation!=token){
+            File dir=Files.dir(this,i);
+            if(i.hls)Playlist.restoreProgress(dir,i);
+            else i.done=BrowserFile.savedBytes(dir);
+        }
         i.busy=false;i.stopping=false;dirty=true;
         if(i.generation==token)return false;
         if(i.reason.equals("正在移除")){items.remove(i);discard(i);}
@@ -408,7 +414,7 @@ public final class Flow extends Application {
             try{
                 Files.Export result=Files.export(this,i);
                 loop.execute(()->{
-                    i.outputs=result.outputs;i.uri=i.outputs.get(0);i.name=result.name;i.staged=false;i.set(DONE,""); i.url=i.pin=i.tag=i.base=i.rpc=i.pageOrigin="";
+                    i.outputs=result.outputs;i.outputInfo=result.info;i.uri=i.outputs.get(0);i.name=result.name;i.staged=false;i.set(DONE,""); i.url=i.pin=i.tag=i.base=i.rpc=i.pageOrigin="";
                     if(save())discard(i);
                 });
             }catch(MediaHttp.Problem e){
@@ -428,17 +434,9 @@ public final class Flow extends Application {
         io.execute(()->{
             try{
                 Remote r=new Remote(job.rpc,config.optString("secret"));
-                if(!job.submitted){
-                    try{r.status(job.remoteId);}
-                    catch(Remote.Rejected ex){
-                        if(!ex.missing)throw ex;
-                        r.add(job.remoteId,job.url,job.plan().unprobed());
-                    }
-                }
-                if(!action.isEmpty())r.action(job.remoteId,action);
-                JSONObject data=r.status(job.remoteId);
+                JSONObject data=r.sync(job,action);
                 loop.execute(()->{
-                    i.busy=false;i.submitted=true;i.next=SystemClock.elapsedRealtime()+3500;
+                    i.busy=false;i.submitted=true;i.attempts=0;i.next=SystemClock.elapsedRealtime()+3500;
                     i.done=data.optLong("completedLength");i.total=data.optLong("totalLength");
                     i.speed=data.optLong("downloadSpeed");i.count=data.optInt("connections");
                     switch(data.optString("status")){
@@ -451,11 +449,8 @@ public final class Flow extends Application {
                 });
             }catch(Exception e){
                 loop.execute(()->{
-                    i.busy=false;
-                    if(!online() && !i.submitted)i.set(WAITING,"");
-                    else if(e instanceof Remote.Rejected x && x.missing && i.submitted){
-                        i.set(ERROR,"遠端紀錄已移除，請確認取檔站");
-                    }else i.set(ERROR,"無法同步 VPS，請檢查網址、密鑰與網路");
+                    i.busy=false;i.submitted=job.submitted;
+                    Remote.syncFailed(i,action,e,online(),SystemClock.elapsedRealtime());
                     dirty=true;
                 });
             }
@@ -483,7 +478,7 @@ public final class Flow extends Application {
             if(visible || service!=null){
                 boolean net=online();
                 int slots=settings.optInt("parallel",3);
-                for(Item i:items)if(i.gids!=null||i.busy||i.state==SAVING)slots--;
+                for(Item i:items)if(i.gids!=null||i.busy&&i.state!=DONE||i.state==SAVING)slots--;
                 for(int x=items.size()-1;x>=0;x--){
                     Item i=items.get(x);
                     if(i.stopping)continue;

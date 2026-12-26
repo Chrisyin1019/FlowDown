@@ -45,7 +45,9 @@ final class Files {
     static final class Export {
         final List<String> outputs;
         final String name;
-        Export(List<Uri> rows,String name){
+        final Map<String,OutputInfo> info;
+        Export(List<Uri> rows,String name,Map<String,OutputInfo> info){
+            this.info=Collections.unmodifiableMap(info);
             List<String> paths=new ArrayList<>();
             for(Uri row:rows)paths.add(row.toString());
             outputs=Collections.unmodifiableList(paths);this.name=name;
@@ -53,18 +55,21 @@ final class Files {
     }
     // Only remove the specific MediaStore row exported by this app. Never
     // search by file name or delete the enclosing folder.
-    static boolean deleteOutput(Context c,String path){
+    static boolean deleteOutput(Context c,String path,OutputInfo expected){
+        if(expected==null)return false;
         ContentResolver cr=c.getContentResolver();
         Uri row=Uri.parse(path);
-        String[] columns={MediaStore.MediaColumns.OWNER_PACKAGE_NAME,MediaStore.MediaColumns.RELATIVE_PATH};
+        String[] columns={MediaStore.MediaColumns.OWNER_PACKAGE_NAME,MediaStore.MediaColumns.RELATIVE_PATH,
+            MediaStore.MediaColumns.DISPLAY_NAME,MediaStore.MediaColumns.SIZE};
         try{
             try(var cursor=cr.query(row,columns,null,null,null)){
                 if(cursor==null || cursor.getCount()!=1 || !cursor.moveToFirst())return false;
-                String folder=cursor.getString(1);
-                if(!c.getPackageName().equals(cursor.getString(0)) || folder==null ||
-                        !folder.startsWith("Download/FlowDown/"))return false;
+                if(cursor.isNull(3)||!expected.matches(c.getPackageName(),cursor.getString(0),
+                        cursor.getString(1),cursor.getString(2),cursor.getLong(3)))return false;
             }
-            return cr.delete(row,null,null)==1;
+            // Recheck metadata at deletion, including a possible rename since the query.
+            return cr.delete(row,String.join("=? AND ",columns)+"=?",
+                new String[]{c.getPackageName(),expected.folder,expected.name,Long.toString(expected.bytes)})==1;
         }catch(RuntimeException denied){return false;}
     }
     private static String coverName(File file,String name)throws MediaHttp.Problem{
@@ -84,6 +89,9 @@ final class Files {
         String imageName=i.mode==0&&i.cover?coverName(data.get(0),i.name):null;
         ContentResolver cr=c.getContentResolver();
         ArrayList<Uri> rows=new ArrayList<>();
+        Map<String,OutputInfo> info=new HashMap<>();
+        String folder=OutputInfo.ROOT+(data.size()>1?i.name+"/":"");
+        String saved=videoName==null?i.name:videoName;
         try {
             for(File f:data) {
                 if(!f.isFile() || !f.getCanonicalPath().startsWith(root.getCanonicalPath()+"/"))throw new IOException();
@@ -100,11 +108,19 @@ final class Files {
                 ContentValues values=new ContentValues();
                 values.put(MediaStore.MediaColumns.DISPLAY_NAME,name);
                 values.put(MediaStore.MediaColumns.MIME_TYPE,type==null?"application/octet-stream":type);
-                values.put(MediaStore.MediaColumns.RELATIVE_PATH,"Download/FlowDown/"+(data.size()>1?i.name+"/":""));
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH,folder);
                 values.put(MediaStore.MediaColumns.IS_PENDING,1);
                 Uri uri=cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
                 if(uri==null)throw new IOException();
                 rows.add(uri);
+                // Record the collision-resolved name while this row is still pending.
+                try(var cursor=cr.query(uri,new String[]{MediaStore.MediaColumns.DISPLAY_NAME},null,null,null)){
+                    if(cursor!=null && cursor.moveToFirst() && !cursor.isNull(0)){
+                        String actual=cursor.getString(0);
+                        if(i.mode==0)saved=actual;
+                        else info.put(uri.toString(),new OutputInfo(folder,actual,f.length()));
+                    }
+                }catch(RuntimeException unavailable){/* Leave unverified multi-file exports record-only. */}
                 try(InputStream in=new FileInputStream(f); OutputStream out=cr.openOutputStream(uri,"w")){
                     if(out==null)throw new IOException();
                     byte[] buffer=new byte[262144];
@@ -114,15 +130,7 @@ final class Files {
             ContentValues done=new ContentValues();
             done.put(MediaStore.MediaColumns.IS_PENDING,0);
             for(Uri u:rows)if(cr.update(u,done,null,null)!=1)throw new IOException();
-            // MediaStore assigns a unique display name when an earlier copy exists.
-            Uri first=rows.get(0);
-            String saved=videoName==null?i.name:videoName;
-            if(i.mode==0){
-                try(var cursor=cr.query(first,new String[]{MediaStore.MediaColumns.DISPLAY_NAME},null,null,null)){
-                    if(cursor!=null && cursor.moveToFirst() && !cursor.isNull(0))saved=cursor.getString(0);
-                }catch(RuntimeException ignored){/* The file is already published. */}
-            }
-            return new Export(rows,saved);
+            return new Export(rows,saved,info);
         }catch(Exception problem){
             for(Uri u:rows)try{cr.delete(u,null,null);}catch(Exception ignored){}
             throw new IOException(problem);

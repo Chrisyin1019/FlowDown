@@ -5,6 +5,7 @@ import org.json.*;
 import java.net.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import static org.flowdown.android.Item.State.*;
 
 final class Remote {
     private final URI endpoint;
@@ -48,6 +49,40 @@ final class Remote {
         } finally {c.disconnect();}
     }
     void test() throws Exception {call("getVersion");}
+    static boolean canPauseLocally(Item i){
+        return !i.submitted && !i.busy && (i.state==QUEUED || i.state==WAITING);
+    }
+    JSONObject sync(Item job,String command) throws Exception {
+        if(!job.submitted){
+            // Reconcile a lost addUri response by GID before attempting a new submission.
+            try{
+                JSONObject current=status(job.remoteId);
+                job.submitted=true;
+                if(command.isEmpty())return current;
+            }catch(Rejected ex){
+                if(!ex.missing)throw ex;
+                add(job.remoteId,job.url,job.plan().unprobed());
+                job.submitted=true;
+            }
+        }
+        if(!command.isEmpty())action(job.remoteId,command);
+        return status(job.remoteId);
+    }
+    static void syncFailed(Item i,String command,Exception error,boolean online,long now){
+        // Retry reads only. An interrupted pause/unpause must never replay on reconnect.
+        boolean transport=error instanceof IOException && !(error instanceof Rejected)
+                && !(error instanceof Links.Status) && !(error instanceof javax.net.ssl.SSLException);
+        if(command.isEmpty() && transport && !online){
+            i.speed=0;i.count=0;i.attempts=0;i.next=0;
+            i.set(i.submitted?REMOTE:WAITING,"");
+        }else if(command.isEmpty() && transport && i.submitted && i.attempts<3){
+            // ConnectivityManager can already report the replacement network after a handover.
+            i.speed=0;i.count=0;i.next=now+(3500L<<i.attempts++);
+            i.set(REMOTE,"");
+        }else if(error instanceof Rejected x && x.missing && i.submitted){
+            i.set(ERROR,"遠端紀錄已移除，請確認取檔站");
+        }else i.set(ERROR,"無法同步 VPS，請檢查網址、密鑰與網路");
+    }
     void add(String id,String url,int split) throws Exception {
         if(!Links.validate(url).getScheme().matches("https?|ftp")) throw new IllegalArgumentException();
         // Deterministic GID lets us reconcile a lost response without enqueuing a duplicate.
