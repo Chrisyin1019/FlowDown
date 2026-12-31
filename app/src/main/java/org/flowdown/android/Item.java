@@ -52,6 +52,15 @@ final class Item implements Cloneable {
     boolean runnable(){return state==State.QUEUED || state==State.WAITING || state==State.PROBING || state==State.ACTIVE;}
     boolean work(){return runnable() || state==State.SAVING || gids!=null || (busy && state!=State.DONE);}
     int tab(){return state==State.DONE?2:cloud?1:0;}
+    // Only fields drawn by MainActivity.Row. A new snapshot may still contain
+    // newer details or action data, even if this row looks identical.
+    boolean sameRow(Item other){
+        return other!=null && state==other.state && done==other.done && total==other.total
+            && speed==other.speed && count==other.count && busy==other.busy && stopping==other.stopping
+            && segment==other.segment && segments==other.segments && hls==other.hls && video==other.video
+            && mode==other.mode && proxy==other.proxy && id.equals(other.id)
+            && name.equals(other.name) && Objects.equals(reason,other.reason);
+    }
     Item copy(){ try{return (Item)clone();}catch(Exception e){throw new AssertionError(e);} }
     void set(State s,String message){
         state=s; reason=message;

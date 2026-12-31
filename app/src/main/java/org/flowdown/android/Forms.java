@@ -377,6 +377,8 @@ final class Forms {
         setting(f,"關於 FlowDown",BuildConfig.VERSION_NAME+"　GPL-3.0",R.drawable.ic_done,()->{
             LinearLayout form=a.box(false);
             form.addView(a.text("FlowDown "+BuildConfig.VERSION_NAME+"\nGPL-3.0-only\n\n下載核心採用 aria2 1.37.0 與 Rust。\n\n下載中的檔案暫存在本機。若網站不支援續傳，請確認後再從頭下載。VPS 任務和檔案需在遠端自行清理。",16,R.color.ink,false));
+            if(app.buildMoment!=null)form.addView(a.button("跨年編譯紀錄",R.drawable.ic_done,
+                ()->NewYear.dialog(a,app.buildMoment,false).show()));
             form.addView(a.button("開源授權",0,()->{
                 try(var in=a.getAssets().open("licenses.txt")){
                     java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(in));

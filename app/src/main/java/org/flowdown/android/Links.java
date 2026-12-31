@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.regex.*;
 
 final class Links {
+    static final String USER_AGENT="FlowDown/"+BuildConfig.VERSION_NAME;
     static final Pattern RANGE = Pattern.compile("bytes (\\d+)-(\\d+)/(\\d+)", Pattern.CASE_INSENSITIVE);
     static final Pattern SHARED = Pattern.compile("(?i)(?:https?://|s?ftp://|magnet:\\?)[^\\s<>]+");
     static String parse(String text) {
@@ -113,7 +114,7 @@ final class Links {
             try {
                 c.setInstanceFollowRedirects(false);
                 c.setConnectTimeout(10000); c.setReadTimeout(12000);
-                c.setRequestProperty("User-Agent","FlowDown/"+BuildConfig.VERSION_NAME);
+                c.setRequestProperty("User-Agent",USER_AGENT);
                 c.setRequestProperty("Accept-Encoding","identity");
                 c.setRequestProperty("Range","bytes="+start+"-"+end);
                 if (!old.isEmpty()) c.setRequestProperty("If-Range",old);

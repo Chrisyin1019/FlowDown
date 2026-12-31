@@ -21,6 +21,7 @@ public final class Flow extends Application {
     volatile JSONObject settings=new JSONObject();
     volatile boolean visible, loaded, unavailable;
     volatile TransferService service;
+    BuildMoment buildMoment;
     private Vault vault;
     private File roots;
     private boolean nativeOpen, peer, dirty;
@@ -32,6 +33,9 @@ public final class Flow extends Application {
         connectivity=getSystemService(ConnectivityManager.class);
         loop.execute(()->{
             try {
+                try(InputStream in=getAssets().open("native-build.properties")){
+                    buildMoment=BuildMoment.read(in);
+                }catch(IOException | IllegalArgumentException ignored){/* Ordinary builds have no receipt. */}
                 File[] oldCaptures=getCacheDir().listFiles(f->f.getName().matches("player-[0-9a-f]{32}"));
                 if(oldCaptures!=null)for(File old:oldCaptures)Files.erase(old);
                 vault=new Vault(this);
@@ -351,7 +355,7 @@ public final class Flow extends Application {
             if(roots==null)roots=Files.roots(this);
             if(!nativeOpen){
                 peer=items.stream().anyMatch(t->!t.cloud&&requiresDht(t)&&t.runnable());
-                nativeOpen=Engine.open(roots.getAbsolutePath(),peer);
+                nativeOpen=Engine.open(roots.getAbsolutePath(),peer,Links.USER_AGENT);
             }
             if(!nativeOpen)throw new IOException();
             if(!peer && requiresDht(i)){i.set(QUEUED,"等待目前連線完成");return;}

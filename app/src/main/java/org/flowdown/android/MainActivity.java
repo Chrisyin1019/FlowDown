@@ -76,6 +76,7 @@ public final class MainActivity extends Ui {
     private List<Item> last;
     private String search="";
     private boolean resumed,started;
+    private AlertDialog welcome;
     private String savingPlayer;
     private AlertDialog detail;
     private String focus;
@@ -90,7 +91,7 @@ public final class MainActivity extends Ui {
                 started=true;
                 for(Item i:app.snapshot)if(i.work()){app.start();break;}
                 showTab();
-                handle(getIntent());
+                welcomeOrHandle();
             }
             if(savingPlayer!=null){
                 if(tab!=0)savingPlayer=null;
@@ -212,9 +213,23 @@ public final class MainActivity extends Ui {
     @Override protected void onPause(){app.visible=resumed=false;if(browser!=null)browser.active(false);handler.removeCallbacks(update);super.onPause();}
     @Override protected void onDestroy(){
         if(updater!=null)updater.stop();
+        if(welcome!=null){welcome.setOnDismissListener(null);welcome.dismiss();welcome=null;}
         if(browser!=null)browser.destroy();super.onDestroy();
     }
-    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);if(started)handle(i);}
+    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);if(started && welcome==null)handle(i);}
+    private void welcomeOrHandle(){
+        SharedPreferences prefs=getPreferences(MODE_PRIVATE);
+        if(app.buildMoment==null || prefs.getBoolean(NewYear.SEEN,false)){
+            handle(getIntent());return;
+        }
+        welcome=NewYear.dialog(this,app.buildMoment,true);
+        welcome.setOnDismissListener(dialog->{
+            welcome=null;
+            if(!isFinishing() && !isDestroyed())handle(getIntent());
+        });
+        welcome.show();
+        prefs.edit().putBoolean(NewYear.SEEN,true).apply();
+    }
     private void handle(Intent intent){
         String value=null;
         if(Intent.ACTION_SEND.equals(intent.getAction())){
@@ -317,7 +332,7 @@ public final class MainActivity extends Ui {
         ArrayList<Item> list=new ArrayList<>();long speed=0;int active=0;
         for(Item i:last){
             if(i.tab()!=tab)continue;
-            if(i.name.toLowerCase(Locale.ROOT).contains(search))list.add(i);
+            if(search.isEmpty() || i.name.toLowerCase(Locale.ROOT).contains(search))list.add(i);
             if(i.runnable()||i.state==REMOTE){active++;speed+=i.speed;}
         }
         empty.setVisibility(list.isEmpty()?View.VISIBLE:View.GONE);
@@ -376,7 +391,10 @@ public final class MainActivity extends Ui {
             line.setOnClickListener(v->details(item));act.setOnClickListener(v->operate(item));
         }
         void bind(Item i){
-            item=i;name.setText(i.name);
+            Item previous=item;
+            item=i; // Click listeners always need the latest snapshot.
+            if(i.sameRow(previous))return;
+            name.setText(i.name);
             String extra=i.proxy?"  ·  Proxy":"";
             if(i.total>0&&i.state!=DONE)extra="  ·  "+Math.min(100,i.done*100/i.total)+"%"+extra;
             size.setText(getString(R.string.file_size,amount(i),extra));

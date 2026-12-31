@@ -10,8 +10,8 @@ android {
         applicationId 'org.flowdown.android'
         minSdk 29
         targetSdk 36
-        versionCode 15
-        versionName '1.7.7'
+        versionCode 16
+        versionName '1.7.8'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -24,12 +24,16 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'rules.pro'
         }
     }
+    sourceSets.main.assets.srcDir(layout.buildDirectory.dir('nativeReceipt'))
     sourceSets.main.jniLibs.srcDir(layout.buildDirectory.dir('engine'))
 }
 tasks.register('engine', Exec) {
     workingDir rootProject.projectDir
     inputs.files(fileTree('../core/src'), '../core/Cargo.toml','../core/Cargo.lock',
         '../tools/native.sh','../tools/deps.sh','../vendor/SHA256SUMS')
+    inputs.property('recordBuild', providers.environmentVariable('FLOWDOWN_RECORD_BUILD').orElse('0'))
+    outputs.upToDateWhen { System.getenv('FLOWDOWN_RECORD_BUILD') != '1' }
+    outputs.dir(layout.buildDirectory.dir('nativeReceipt'))
     outputs.dir(layout.buildDirectory.dir('engine'))
     commandLine 'bash', 'tools/native.sh'
 }

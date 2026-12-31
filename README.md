@@ -1,8 +1,14 @@
 <p align="center">
-  <img src="docs/flowdown.svg" width="86" alt="FlowDown 圖示">
+  <img src="docs/taipei-midnight.svg" width="300" alt="台北 101 跨年煙火">
 </p>
 
 <h1 align="center">FlowDown</h1>
+
+<p align="center">
+  <strong>RUST編譯真的慢，2026編譯到2027</strong><br>
+  台北時間　12/31 23:59:38 → 01/01 00:00:06<br>
+  <a href="docs/build-1.7.8.md">查看兩個架構的編譯紀錄與檔案校驗碼</a>
+</p>
 
 <p align="center">
   Android 多線下載器，內建可登入的瀏覽器。<br>
@@ -10,8 +16,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Chrisyin1019/FlowDown/releases/download/v1.7.7/FlowDown-1.7.7.apk"><strong>下載 APK　1.7.7</strong></a>
-  · <a href="https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.7.7">發布說明與校驗碼</a>
+  <a href="https://github.com/Chrisyin1019/FlowDown/releases/download/v1.7.8/FlowDown-1.7.8.apk"><strong>下載 APK　1.7.8</strong></a>
+  · <a href="https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.7.8">發布說明與校驗碼</a>
   · <a href="DEPLOY.md">自架離線代抓</a>
   · <a href="LICENSE">GPL-3.0-only</a>
 </p>
@@ -24,11 +30,19 @@
 
 <p align="center"><sub>實際介面，媒體清單使用本機測試內容　·　<a href="docs/screenshots/dark.png">查看窄螢幕深色模式</a></sub></p>
 
+## 1.7.8 跨年版
+
+第一次開啟正式版時，會看到台北煙火和這次 Rust 核心的編譯時間。從其他 App 分享連結進來，關閉彈窗就能接著新增下載。之後可在 **設定 → 關於 FlowDown → 跨年編譯紀錄** 再次查看。
+
+- Rust 改用整塊位元組計算大型下載的分段進度，保留原本的分段判斷規則。
+- 下載清單只更新內容有變化的列，離線等候時不再重複發送相同通知。
+- HTTP 的連線探測與 aria2 傳輸使用相同版本的 User-Agent，降低網站因客戶端識別不同而回傳不同內容的機會。
+
 ## 安裝與第一筆下載
 
 支援 **Android 10 以上**，同一個 APK 包含 `arm64-v8a` 和 `x86_64`。介面採用繁體中文與 Material Design 3，支援深色模式及自適應圖示。只使用手機下載時，無需註冊或設定伺服器。
 
-1. 從 [GitHub Releases](https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.7.7) 下載 `FlowDown-1.7.7.apk`，在 Android 開啟安裝。已有相同簽章的舊版可直接覆蓋更新。
+1. 從 [GitHub Releases](https://github.com/Chrisyin1019/FlowDown/releases/tag/v1.7.8) 下載 `FlowDown-1.7.8.apk`，在 Android 開啟安裝。已有相同簽章的舊版可直接覆蓋更新。
 2. 點 **下載 → ＋ 新增**，貼上連結。檔名可留空，按 **開始下載**。也可以從其他 App 選 **分享 → FlowDown**。
 3. 點任務右側的按鈕暫停或繼續。點檔名查看進度與續傳狀態，完成後到 **已完成** 開啟檔案。
 
@@ -71,20 +85,20 @@
 一般 APK 請在 **已完成** 點右側的開啟按鈕，或點檔名選 **安裝 APK**。第一次安裝會引導到 Android 的「安裝未知應用程式」。確認信任檔案後，為 FlowDown 開啟「允許來自這個來源」，返回後再由系統詢問是否安裝。取消不會刪除已下載的檔案。
 
 <details>
-<summary>核對 1.7.7 安裝檔</summary>
+<summary>核對 1.7.8 安裝檔</summary>
 
 將發行頁的 APK 和 `SHA256SUMS` 放在同一個目錄，執行以下指令。
 
 ```sh
 sha256sum -c SHA256SUMS
-apksigner verify --print-certs FlowDown-1.7.7.apk
+apksigner verify --print-certs FlowDown-1.7.8.apk
 ```
 
 | 核對項目 | 預期值 |
 | --- | --- |
 | 套件名稱 | `org.flowdown.android` |
-| APK 大小 | 9,653,703 bytes |
-| APK SHA-256 | `06bfb490f8a5b40007f1cd9db25e6e5f56fa0bd6f91c6f97f18d10750e6bca62` |
+| APK 大小 | 9,662,027 bytes |
+| APK SHA-256 | `0115348546905d73400479f66c067c315c623916d363a8a3e77e011f313b5aff` |
 | 簽章憑證 SHA-256 | `6dec3ec92ee4433463e07382f21b9d2a748b13f5affd7205b2cf88d9dec19afb` |
 
 </details>

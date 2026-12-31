@@ -11,13 +11,18 @@ public final class TransferService extends Service {
     private Flow app;
     private NotificationManager notifications;
     private int latest;
+    private DownloadProgress displayed;
     private final Runnable update=new Runnable(){
         @Override public void run(){
             DownloadProgress p=DownloadProgress.of(app.snapshot);
             if(app.unavailable || (app.loaded && p.tasks()==0)){
                 stopSelfResult(latest);return;
             }
-            notifications.notify(1,notice(p));
+            // Keep active speeds and Live Updates fresh without reposting an idle queue.
+            if(p.active()>0 || !p.equals(displayed)){
+                notifications.notify(1,notice(p));
+                displayed=p;
+            }
             handler.postDelayed(this,1600);
         }
     };
@@ -61,7 +66,7 @@ public final class TransferService extends Service {
     }
     @Override public int onStartCommand(Intent intent,int flags,int id){
         latest=id;
-        try{startForeground(1,notice(DownloadProgress.of(app.snapshot)));}
+        try{displayed=DownloadProgress.of(app.snapshot);startForeground(1,notice(displayed));}
         catch(RuntimeException e){app.toast("系統已限制背景執行，請稍後再試");stopSelf();return START_NOT_STICKY;}
         app.service=this;
         if(intent!=null && "pause".equals(intent.getAction())) app.act(null,"pause");

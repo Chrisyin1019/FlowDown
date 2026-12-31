@@ -29,7 +29,7 @@ METHOD(jint, delay)(JNIEnv*, jclass, jint error, jint attempt) {
     return flow_retry(error, attempt);
 }
 
-METHOD(jboolean, open)(JNIEnv* env, jclass, jstring trust, jboolean peer) try {
+METHOD(jboolean, open)(JNIEnv* env, jclass, jstring trust, jboolean peer, jstring agent) try {
     if (session) return true;
     if (!ready && aria2::libraryInit() != 0) return false;
     ready = true;
@@ -42,7 +42,7 @@ METHOD(jboolean, open)(JNIEnv* env, jclass, jstring trust, jboolean peer) try {
         {"auto-save-interval","1"}, {"disk-cache","0"}, {"auto-file-renaming","false"},
         {"allow-overwrite","false"}, {"always-resume","true"}, {"continue","true"},
         {"max-tries","2"}, {"retry-wait","2"}, {"connect-timeout","12"}, {"timeout","25"},
-        {"min-split-size","1M"}, {"piece-length","1M"}, {"user-agent","FlowDown/1.1"},
+        {"min-split-size","1M"}, {"piece-length","1M"}, {"user-agent",str(env,agent)},
         {"seed-time","0"}, {"enable-dht",peer?"true":"false"}, {"enable-dht6","false"},
         {"dht-file-path",str(env,trust)+".dht"}, {"bt-enable-lpd","false"},
         {"follow-torrent","false"}, {"follow-metalink","false"},
